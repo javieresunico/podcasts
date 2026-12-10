@@ -1,0 +1,3453 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b0d10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Mis Podcasts" />
+  <link id="pwa-manifest-link" rel="manifest" />
+  <link id="apple-touch-icon-link" rel="apple-touch-icon" />
+  <title>Estudio de Escucha — Reproductor de Podcasts</title>
+  <!-- Tipografía Inter desde Google Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <!-- Google Identity Services (para conectar con Google Drive) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+          },
+          colors: {
+            canvas: '#0b0d10',
+            surface: '#12151b',
+            surfaceElev: '#181c24',
+            borderSubtle: '#252b36',
+            inkPrimary: '#f3f4f6',
+            inkSecondary: '#9ca3af',
+            inkMuted: '#6b7280',
+            accent: '#e2e8f0',
+            accentWarm: '#f59e0b',
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    /* Ajustes base y barra de progreso personalizada */
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #0b0d10;
+      color: #f3f4f6;
+    }
+
+    /* Bloqueo de desplazamiento vertical exclusivamente en la vista del reproductor */
+    html.player-locked,
+    body.player-locked {
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      overscroll-behavior: none;
+    }
+
+    #app.player-locked {
+      height: 100vh;
+      height: 100dvh;
+      max-height: 100dvh;
+      overflow: hidden;
+      padding-bottom: 0;
+    }
+
+    #app.player-locked #main-content {
+      flex: 1 1 0%;
+      min-height: 0;
+      overflow: hidden;
+      padding-top: 0.75rem;
+      padding-bottom: 0.75rem;
+    }
+
+    /* Portada adaptable a la altura disponible para encajar en una sola pantalla */
+    .player-cover-responsive {
+      width: min(32dvh, 230px);
+      height: min(32dvh, 230px);
+      min-width: 116px;
+      min-height: 116px;
+    }
+
+    input[type="range"].editorial-range {
+      -webkit-appearance: none;
+      appearance: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    input[type="range"].editorial-range::-webkit-slider-runnable-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #252b36;
+    }
+
+    input[type="range"].editorial-range::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f3f4f6;
+      margin-top: -5px;
+      border: 2px solid #0b0d10;
+      transition: transform 0.15s ease, background-color 0.15s ease;
+    }
+
+    input[type="range"].editorial-range:hover::-webkit-slider-thumb {
+      transform: scale(1.12);
+      background: #ffffff;
+    }
+
+    input[type="range"].editorial-range::-moz-range-track {
+      height: 6px;
+      border-radius: 9999px;
+      background: #252b36;
+    }
+
+    input[type="range"].editorial-range::-moz-range-thumb {
+      width: 16px;
+      height: 16px;
+      border-radius: 9999px;
+      background: #f3f4f6;
+      border: 2px solid #0b0d10;
+      transition: transform 0.15s ease;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-canvas text-inkPrimary antialiased selection:bg-amber-500/30 selection:text-amber-200">
+  <!-- Contenedor principal -->
+  <div id="app" class="min-h-screen flex flex-col justify-between pb-24">
+    <!-- Encabezado editorial limpio -->
+    <header class="border-b border-borderSubtle bg-surface/90 backdrop-blur-md sticky top-0 z-20 shrink-0">
+      <div class="max-w-5xl mx-auto px-3 sm:px-6 py-2.5 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2.5 min-w-0 max-w-[48%] sm:max-w-none">
+          <div class="w-8 h-8 rounded-lg border border-borderSubtle bg-surfaceElev flex items-center justify-center shrink-0" aria-hidden="true">
+            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          </div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-semibold tracking-tight text-inkPrimary truncate">
+              Mis Podcasts
+            </h1>
+            <p id="storage-status" class="text-[11px] sm:text-xs text-inkSecondary truncate">
+              Almacenamiento listo
+            </p>
+          </div>
+        </div>
+
+        <!-- Botones principales -->
+        <div class="flex items-center gap-1.5 sm:gap-2 shrink-0 ml-auto">
+          <button
+            type="button"
+            id="open-drive-modal-btn"
+            class="px-2.5 sm:px-3 py-1.5 sm:py-2 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-emerald-500/40 text-xs font-medium text-emerald-300 transition cursor-pointer inline-flex items-center gap-1.5 shrink-0"
+          >
+            <span id="drive-status-dot" class="w-2 h-2 rounded-full bg-inkMuted shrink-0"></span>
+            <span>Drive</span>
+          </button>
+          <button
+            type="button"
+            id="open-upload-modal-btn"
+            class="px-3 sm:px-3.5 py-1.5 sm:py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-canvas text-xs font-semibold transition cursor-pointer shrink-0"
+          >
+            + Subir
+          </button>
+        </div>
+      </div>
+
+      <!-- Navegación Biblioteca / Reproductor -->
+      <div class="border-t border-borderSubtle/60 bg-canvas/60">
+        <div class="max-w-5xl mx-auto px-3 sm:px-6 py-1.5 flex items-center gap-2">
+          <button
+            type="button"
+            id="nav-library-btn"
+            class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer text-center"
+          >
+            Biblioteca
+          </button>
+          <button
+            type="button"
+            id="nav-player-btn"
+            class="flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-transparent hover:bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkSecondary hover:text-inkPrimary transition cursor-pointer text-center"
+          >
+            Reproductor
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Banner de notificaciones -->
+    <div id="notification-region" class="max-w-5xl w-full mx-auto px-4 sm:px-6 pt-3 hidden shrink-0" role="status" aria-live="polite">
+      <div id="notification-box" class="rounded-xl border px-4 py-2.5 text-xs sm:text-sm flex items-start justify-between gap-4">
+        <p id="notification-text" class="leading-relaxed"></p>
+        <button
+          type="button"
+          id="close-notification-btn"
+          class="text-xs font-medium uppercase tracking-wider px-2.5 py-1 rounded-lg border border-current/20 hover:bg-white/5 transition shrink-0 cursor-pointer"
+        >
+          Cerrar
+        </button>
+      </div>
+    </div>
+
+    <!-- Contenido principal -->
+    <main id="main-content" class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 flex-1 flex flex-col">
+      <!-- VISTA 1: Biblioteca de episodios -->
+      <section id="library-view" aria-labelledby="library-heading" class="flex-1 flex flex-col">
+        <div class="bg-surface border border-borderSubtle rounded-2xl p-4 sm:p-6 flex-1 flex flex-col">
+          <div class="flex flex-wrap items-center justify-between gap-3 border-b border-borderSubtle pb-4 mb-4">
+            <div>
+              <p class="text-xs font-medium uppercase tracking-widest text-inkSecondary mb-1">
+                Tu colección
+              </p>
+              <h2 id="library-heading" class="text-lg sm:text-xl font-semibold text-inkPrimary">
+                Episodios guardados
+              </h2>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                id="open-default-cover-btn"
+                class="text-xs font-medium bg-surfaceElev hover:bg-borderSubtle border border-amber-400/40 text-amber-300 px-3 py-1.5 rounded-full transition cursor-pointer inline-flex items-center gap-1.5"
+              >
+                <span id="default-cover-indicator" class="w-2 h-2 rounded-full bg-inkMuted shrink-0"></span>
+                <span>Portada general</span>
+              </button>
+              <button
+                type="button"
+                id="sync-drive-quick-btn"
+                class="hidden text-xs font-medium bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/40 text-emerald-200 px-3 py-1.5 rounded-full transition cursor-pointer"
+              >
+                Sincronizar Drive
+              </button>
+              <span id="episode-count-badge" class="text-xs font-medium bg-surfaceElev border border-borderSubtle text-inkSecondary px-3 py-1.5 rounded-full">
+                0 episodios
+              </span>
+            </div>
+          </div>
+
+          <!-- Filtros rápidos por estado de escucha -->
+          <div id="library-filters" class="flex flex-wrap items-center gap-1.5 mb-4">
+            <button
+              type="button"
+              data-filter="all"
+              class="px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-amber-400/15 border-amber-400/50 text-amber-300"
+            >
+              Todos
+            </button>
+            <button
+              type="button"
+              data-filter="pending"
+              class="px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-canvas border-borderSubtle text-inkSecondary hover:text-inkPrimary"
+            >
+              Por escuchar
+            </button>
+            <button
+              type="button"
+              data-filter="completed"
+              class="px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-canvas border-borderSubtle text-inkSecondary hover:text-inkPrimary"
+            >
+              Escuchados
+            </button>
+          </div>
+
+          <!-- Lista de episodios -->
+          <div id="episodes-list" class="space-y-3 flex-1"></div>
+        </div>
+      </section>
+
+      <!-- VISTA 2: Reproductor estático en una sola pantalla -->
+      <section id="player-view" aria-labelledby="player-episode-title" class="hidden flex-1 min-h-0 flex-col justify-center overflow-hidden">
+        <div class="relative bg-surface border border-borderSubtle rounded-3xl p-4 sm:p-7 max-w-2xl w-full mx-auto shadow-xl flex flex-col justify-between gap-3 sm:gap-5 max-h-full">
+          <!-- Cabecera limpia del reproductor -->
+          <div class="flex items-center justify-center border-b border-borderSubtle pb-3 shrink-0">
+            <span id="player-status-label" class="text-[11px] sm:text-xs uppercase tracking-widest text-amber-400 font-medium truncate">
+              Sin reproducción activa
+            </span>
+          </div>
+
+          <!-- Portada y metadatos -->
+          <div class="flex flex-col items-center text-center gap-2.5 sm:gap-3.5 min-h-0">
+            <div
+              id="player-cover-container"
+              class="player-cover-responsive rounded-2xl overflow-hidden border border-borderSubtle bg-surfaceElev shadow-lg shrink-0"
+            ></div>
+            <div class="max-w-lg w-full space-y-0.5 px-1">
+              <h2 id="player-episode-title" class="text-base sm:text-xl font-semibold text-inkPrimary line-clamp-2 leading-snug">
+                Selecciona un episodio en la biblioteca
+              </h2>
+              <p id="player-episode-meta" class="text-xs text-inkSecondary truncate">
+                Abre tu biblioteca o sube un nuevo archivo de audio
+              </p>
+            </div>
+          </div>
+
+          <!-- Barra de progreso -->
+          <div class="space-y-1.5 shrink-0">
+            <input
+              type="range"
+              id="seek-slider"
+              min="0"
+              max="100"
+              step="0.1"
+              value="0"
+              aria-label="Posición de reproducción"
+              class="editorial-range w-full"
+              disabled
+            />
+            <div class="flex items-center justify-between text-xs tabular-nums text-inkSecondary">
+              <span id="current-time-label">00:00</span>
+              <span id="duration-time-label">00:00</span>
+            </div>
+          </div>
+
+          <!-- Controles principales -->
+          <div class="flex items-center justify-center gap-3 sm:gap-4 shrink-0">
+            <button
+              type="button"
+              id="skip-back-btn"
+              title="Retroceder 10 segundos"
+              class="px-4 py-2.5 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-xs sm:text-sm font-medium text-inkPrimary transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled
+            >
+              -10s
+            </button>
+
+            <button
+              type="button"
+              id="play-pause-btn"
+              class="px-7 py-3 rounded-2xl bg-amber-400 hover:bg-amber-300 text-canvas text-sm font-semibold tracking-wide transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed min-w-[136px]"
+              disabled
+            >
+              Reproducir
+            </button>
+
+            <button
+              type="button"
+              id="skip-forward-btn"
+              title="Adelantar 10 segundos"
+              class="px-4 py-2.5 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-xs sm:text-sm font-medium text-inkPrimary transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled
+            >
+              +10s
+            </button>
+          </div>
+
+          <!-- Opciones secundarias flotantes -->
+          <div class="pt-2 border-t border-borderSubtle flex flex-col items-center shrink-0">
+            <button
+              type="button"
+              id="toggle-audio-options-btn"
+              class="text-xs text-inkSecondary hover:text-inkPrimary underline underline-offset-4 cursor-pointer py-1"
+            >
+              Volumen y velocidad
+            </button>
+          </div>
+
+          <div
+            id="audio-extra-options"
+            class="hidden absolute bottom-14 left-4 right-4 z-30 rounded-2xl bg-surfaceElev border border-borderSubtle p-4 shadow-2xl flex flex-wrap items-center justify-between gap-3"
+          >
+            <div class="flex items-center gap-2.5">
+              <button
+                type="button"
+                id="mute-btn"
+                class="px-3 py-1.5 rounded-lg bg-surface hover:bg-borderSubtle border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer"
+              >
+                Silenciar
+              </button>
+              <input
+                type="range"
+                id="volume-slider"
+                min="0"
+                max="1"
+                step="0.01"
+                value="0.9"
+                aria-label="Volumen"
+                class="editorial-range w-24 sm:w-28"
+              />
+            </div>
+
+            <div class="flex items-center gap-2">
+              <label for="speed-select" class="text-xs text-inkSecondary">
+                Velocidad
+              </label>
+              <select
+                id="speed-select"
+                aria-label="Velocidad de reproducción"
+                class="rounded-lg bg-surface border border-borderSubtle px-2.5 py-1.5 text-xs font-medium text-inkPrimary focus:outline-none focus:border-amber-400 cursor-pointer"
+              >
+                <option value="0.75">0.75x</option>
+                <option value="1" selected>1.0x</option>
+                <option value="1.25">1.25x</option>
+                <option value="1.5">1.5x</option>
+                <option value="2">2.0x</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- Barra inferior rápida en la biblioteca -->
+    <footer
+      id="mini-player-bar"
+      aria-label="Acceso rápido al reproductor"
+      class="hidden fixed bottom-0 inset-x-0 z-20 bg-surface/95 backdrop-blur-lg border-t border-borderSubtle"
+    >
+      <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
+        <button
+          type="button"
+          id="mini-open-player-btn"
+          class="flex items-center gap-3 min-w-0 flex-1 text-left cursor-pointer group"
+        >
+          <div id="mini-cover-container" class="w-10 h-10 rounded-lg overflow-hidden shrink-0 border border-borderSubtle bg-surfaceElev"></div>
+          <div class="min-w-0">
+            <p id="mini-episode-title" class="text-xs sm:text-sm font-semibold text-inkPrimary truncate group-hover:text-amber-300 transition">
+              Episodio activo
+            </p>
+            <p id="mini-time-label" class="text-[11px] text-inkSecondary tabular-nums">
+              00:00 / 00:00 · Toca para abrir el reproductor
+            </p>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          id="mini-play-pause-btn"
+          class="px-4 py-2 rounded-xl bg-inkPrimary hover:bg-white text-canvas text-xs font-semibold transition cursor-pointer shrink-0"
+        >
+          Pausar
+        </button>
+      </div>
+    </footer>
+
+    <!-- Modal para subir uno o varios podcasts en lote -->
+    <div
+      id="upload-modal"
+      class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="upload-heading"
+    >
+      <div class="bg-surface border border-borderSubtle rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-4 border-b border-borderSubtle pb-4 mb-5">
+          <div>
+            <p class="text-xs font-medium uppercase tracking-widest text-amber-400 mb-1">
+              Importación individual o en lote
+            </p>
+            <h2 id="upload-heading" class="text-lg font-semibold text-inkPrimary">
+              Subir audios
+            </h2>
+          </div>
+          <button
+            type="button"
+            id="close-upload-modal-btn"
+            class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+
+        <form id="upload-form" class="space-y-5" novalidate>
+          <div>
+            <label for="audio-file-input" class="block text-sm font-medium text-inkPrimary mb-2">
+              Archivo(s) de audio (MP3, WAV, OGG, M4A)
+            </label>
+            <input
+              id="audio-file-input"
+              type="file"
+              multiple
+              accept="audio/*,.mp3,.wav,.ogg,.m4a,.aac,.flac,.opus"
+              class="block w-full text-sm text-inkSecondary file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border file:border-borderSubtle file:text-xs file:font-semibold file:uppercase file:tracking-wider file:bg-surfaceElev file:text-inkPrimary hover:file:bg-borderSubtle file:transition file:cursor-pointer bg-canvas border border-borderSubtle rounded-xl p-2 focus:outline-none focus:border-amber-400"
+            />
+            <p id="selected-audio-summary" class="mt-2 text-xs text-inkMuted">
+              Puedes elegir uno o varios archivos a la vez (los duplicados se omiten automáticamente).
+            </p>
+          </div>
+
+          <div id="episode-title-wrapper">
+            <label for="episode-title-input" class="block text-sm font-medium text-inkPrimary mb-2">
+              Título del episodio
+            </label>
+            <input
+              id="episode-title-input"
+              type="text"
+              maxlength="160"
+              placeholder="Escribe el título del episodio"
+              class="w-full rounded-xl bg-canvas border border-borderSubtle px-3.5 py-2.5 text-sm text-inkPrimary placeholder:text-inkMuted focus:outline-none focus:border-amber-400 transition"
+            />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <label for="cover-file-input" class="block text-sm font-medium text-inkPrimary">
+                Portada individual opcional (JPG, PNG, WEBP)
+              </label>
+              <button
+                type="button"
+                id="clear-upload-cover-btn"
+                class="text-xs text-inkSecondary hover:text-inkPrimary underline underline-offset-4 hidden cursor-pointer"
+              >
+                Quitar
+              </button>
+            </div>
+            <input
+              id="cover-file-input"
+              type="file"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+              class="block w-full text-sm text-inkSecondary file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border file:border-borderSubtle file:text-xs file:font-semibold file:uppercase file:tracking-wider file:bg-surfaceElev file:text-inkPrimary hover:file:bg-borderSubtle file:transition file:cursor-pointer bg-canvas border border-borderSubtle rounded-xl p-2 focus:outline-none focus:border-amber-400"
+            />
+
+            <div class="mt-4 flex items-center gap-4 bg-canvas border border-borderSubtle rounded-xl p-3">
+              <div id="upload-cover-preview" class="w-16 h-16 rounded-lg overflow-hidden shrink-0 border border-borderSubtle bg-surfaceElev"></div>
+              <div class="min-w-0">
+                <p id="upload-cover-label" class="text-xs font-medium text-inkPrimary truncate">
+                  Portada predeterminada del sistema
+                </p>
+                <p id="upload-cover-hint" class="text-xs text-inkMuted mt-0.5">
+                  Si no eliges imagen aquí, usará tu Portada general automáticamente.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2.5 pt-2">
+            <button
+              type="button"
+              id="cancel-upload-modal-btn"
+              class="px-4 py-2.5 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              id="save-episode-btn"
+              class="px-5 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 active:bg-amber-500 text-canvas font-semibold text-xs sm:text-sm transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Guardar episodio
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Modal para configurar Portada General o cambiar portada individual -->
+    <div
+      id="cover-modal"
+      class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cover-modal-title"
+    >
+      <div class="bg-surface border border-borderSubtle rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl space-y-5">
+        <div class="flex items-start justify-between gap-4 border-b border-borderSubtle pb-3.5">
+          <div>
+            <p id="cover-modal-kicker" class="text-xs uppercase tracking-widest text-amber-400 font-medium">
+              Portada del episodio
+            </p>
+            <h3 id="cover-modal-title" class="text-base sm:text-lg font-semibold text-inkPrimary mt-0.5">
+              Actualizar portada
+            </h3>
+            <p id="cover-modal-episode-name" class="text-xs text-inkSecondary mt-1 line-clamp-2"></p>
+          </div>
+          <button
+            type="button"
+            id="close-cover-modal-btn"
+            class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+
+        <div class="flex items-center gap-4 bg-canvas border border-borderSubtle rounded-xl p-3.5">
+          <div id="modal-cover-preview" class="w-20 h-20 rounded-xl overflow-hidden shrink-0 border border-borderSubtle bg-surfaceElev"></div>
+          <div class="min-w-0 space-y-1">
+            <p id="modal-cover-status" class="text-xs font-medium text-inkPrimary"></p>
+            <p class="text-xs text-inkMuted leading-relaxed">
+              Formatos admitidos: JPG, PNG y WEBP.
+            </p>
+          </div>
+        </div>
+
+        <div>
+          <label for="modal-cover-file-input" class="block text-sm font-medium text-inkPrimary mb-2">
+            Seleccionar imagen de portada
+          </label>
+          <input
+            id="modal-cover-file-input"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
+            class="block w-full text-sm text-inkSecondary file:mr-4 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-borderSubtle file:text-xs file:font-semibold file:uppercase file:tracking-wider file:bg-surfaceElev file:text-inkPrimary hover:file:bg-borderSubtle file:transition file:cursor-pointer bg-canvas border border-borderSubtle rounded-xl p-2 focus:outline-none focus:border-amber-400"
+          />
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2.5 pt-2">
+          <button
+            type="button"
+            id="remove-existing-cover-btn"
+            class="px-3.5 py-2 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            Quitar portada
+          </button>
+
+          <div class="flex items-center gap-2 ml-auto">
+            <button
+              type="button"
+              id="cancel-cover-modal-btn"
+              class="px-4 py-2 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              id="save-modal-cover-btn"
+              class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-canvas text-xs font-semibold transition cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+              disabled
+            >
+              Guardar portada
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Modal de Google Drive -->
+    <div
+      id="drive-modal"
+      class="fixed inset-0 z-40 hidden items-center justify-center bg-black/75 backdrop-blur-sm p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="drive-modal-title"
+    >
+      <div class="bg-surface border border-borderSubtle rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto">
+        <div class="flex items-start justify-between gap-4 border-b border-borderSubtle pb-3.5">
+          <div>
+            <p class="text-xs uppercase tracking-widest text-emerald-400 font-medium">
+              Almacenamiento y escaneo automático
+            </p>
+            <h3 id="drive-modal-title" class="text-base sm:text-lg font-semibold text-inkPrimary mt-0.5">
+              Conectar con Google Drive
+            </h3>
+          </div>
+          <button
+            type="button"
+            id="close-drive-modal-btn"
+            class="text-xs font-medium px-2.5 py-1.5 rounded-lg bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-inkSecondary hover:text-inkPrimary transition cursor-pointer"
+          >
+            Cerrar
+          </button>
+        </div>
+
+        <div class="space-y-4 text-xs sm:text-sm text-inkSecondary leading-relaxed">
+          <div class="rounded-xl bg-canvas border border-borderSubtle p-3.5 flex items-center justify-between gap-3">
+            <div>
+              <p class="text-xs font-semibold text-inkPrimary">Estado de Google Drive</p>
+              <p id="drive-connection-label" class="text-xs text-inkSecondary mt-0.5">No conectado</p>
+            </div>
+            <span id="drive-badge" class="text-[11px] font-semibold px-2.5 py-1 rounded-full bg-surfaceElev text-inkSecondary border border-borderSubtle">
+              Local
+            </span>
+          </div>
+
+          <div>
+            <label for="google-client-id-input" class="block text-xs font-medium text-inkPrimary mb-1.5">
+              ID de cliente de Google (OAuth Client ID)
+            </label>
+            <input
+              id="google-client-id-input"
+              type="text"
+              placeholder="Ej: 1234567890-abcxyz.apps.googleusercontent.com"
+              class="w-full rounded-xl bg-canvas border border-borderSubtle px-3.5 py-2.5 text-xs text-inkPrimary placeholder:text-inkMuted focus:outline-none focus:border-emerald-400 transition"
+            />
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              id="connect-google-drive-btn"
+              class="flex-1 py-2.5 px-4 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-canvas font-semibold text-xs transition cursor-pointer"
+            >
+              Conectar con Google Drive
+            </button>
+            <button
+              type="button"
+              id="manual-sync-drive-btn"
+              class="hidden py-2.5 px-4 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-inkPrimary font-medium text-xs transition cursor-pointer"
+            >
+              Escanear y sincronizar
+            </button>
+            <button
+              type="button"
+              id="disconnect-google-drive-btn"
+              class="hidden py-2.5 px-3.5 rounded-xl border border-red-500/40 bg-red-500/10 hover:bg-red-500/20 text-red-300 font-medium text-xs transition cursor-pointer"
+            >
+              Desconectar
+            </button>
+          </div>
+
+          <div class="rounded-xl bg-canvas border border-borderSubtle p-3.5 space-y-2 text-xs">
+            <p class="font-semibold text-inkPrimary">Escaneo automático de tu carpeta:</p>
+            <p class="text-inkSecondary">
+              Cualquier audio (MP3, M4A, WAV, OGG, etc.) que pongas o sincronices automáticamente dentro de la carpeta <strong class="text-emerald-300">Mis_Podcasts_App</strong> en tu Google Drive aparecerá solo en tu biblioteca al sincronizar.
+            </p>
+            <p class="text-[11px] text-inkMuted pt-1">
+              Origen autorizado para Google Cloud:<br />
+              <code id="current-origin-display" class="inline-block mt-1 px-2 py-1 rounded bg-surfaceElev text-amber-300 select-all break-all"></code>
+            </p>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Motor de audio HTML5 -->
+    <audio id="audio-engine" preload="metadata"></audio>
+  </div>
+
+  <script>
+    /**
+     * Reproductor de Podcasts Local + Google Drive
+     * Incluye:
+     * - Portada general única para todos los episodios (local + Google Drive)
+     * - Importación individual y en lote sin duplicados
+     * - Escaneo automático de audios nuevos en la carpeta Mis_Podcasts_App de Google Drive
+     * - Seguimiento individual de estado (Por escuchar / A medias / Escuchado)
+     * - Reproductor estático en una sola pantalla sin desplazamiento vertical
+     */
+    (function () {
+      'use strict';
+
+      const DB_NAME = 'LocalPodcastStudioDB';
+      const DB_VERSION = 1;
+      const STORE_NAME = 'episodes';
+      const DEFAULT_COVER_DB_ID = '__APP_DEFAULT_COVER__';
+      const SETTINGS_KEY = 'podcast_studio_settings_v1';
+      const DRIVE_CLIENT_ID_KEY = 'podcast_studio_drive_client_id';
+      const DRIVE_SESSION_KEY = 'podcast_studio_drive_session_v2';
+      const DRIVE_FOLDER_NAME = 'Mis_Podcasts_App';
+      const DRIVE_STATE_FILE = 'podcasts_catalog.json';
+      const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive';
+      const SKIP_SECONDS = 10;
+
+      const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+      const ALLOWED_AUDIO_EXTENSIONS = ['.mp3', '.wav', '.ogg', '.m4a', '.aac', '.flac', '.webm', '.opus'];
+
+      // Estado central de la aplicación
+      const state = {
+        db: null,
+        episodes: [],
+        activeView: 'library',
+        libraryFilter: 'all',
+        currentEpisodeId: null,
+        isPlaying: false,
+        lastProgressSaveTime: 0,
+        lastPlayerCoverKey: '',
+        lastMiniCoverKey: '',
+        // Portada general compartida por todos los episodios sin portada propia
+        defaultCoverBlob: null,
+        defaultCoverName: '',
+        defaultCoverDriveFileId: null,
+        // Estado de formularios y modales
+        pendingUploadCoverBlob: null,
+        pendingUploadCoverName: '',
+        modalCoverMode: 'episode', // 'episode' | 'default'
+        modalTargetEpisodeId: null,
+        modalPendingCoverBlob: null,
+        modalPendingCoverName: '',
+        modalRemoveCoverRequested: false,
+        activeObjectUrls: new Set(),
+        settings: {
+          volume: 0.9,
+          muted: false,
+          playbackRate: 1,
+          lastEpisodeId: null,
+          lastPosition: 0,
+        },
+        drive: {
+          clientId: '',
+          accessToken: '',
+          tokenExpiresAt: 0,
+          scope: '',
+          hasAuthorizedOnce: false,
+          tokenClient: null,
+          folderId: '',
+          stateFileId: '',
+          isSyncing: false,
+        },
+      };
+
+      // Referencias DOM
+      const dom = {
+        appRoot: document.getElementById('app'),
+        storageStatus: document.getElementById('storage-status'),
+        openDriveModalBtn: document.getElementById('open-drive-modal-btn'),
+        driveStatusDot: document.getElementById('drive-status-dot'),
+        openDefaultCoverBtn: document.getElementById('open-default-cover-btn'),
+        defaultCoverIndicator: document.getElementById('default-cover-indicator'),
+        syncDriveQuickBtn: document.getElementById('sync-drive-quick-btn'),
+        driveModal: document.getElementById('drive-modal'),
+        closeDriveModalBtn: document.getElementById('close-drive-modal-btn'),
+        driveConnectionLabel: document.getElementById('drive-connection-label'),
+        driveBadge: document.getElementById('drive-badge'),
+        googleClientIdInput: document.getElementById('google-client-id-input'),
+        connectGoogleDriveBtn: document.getElementById('connect-google-drive-btn'),
+        manualSyncDriveBtn: document.getElementById('manual-sync-drive-btn'),
+        disconnectGoogleDriveBtn: document.getElementById('disconnect-google-drive-btn'),
+        currentOriginDisplay: document.getElementById('current-origin-display'),
+
+        navLibraryBtn: document.getElementById('nav-library-btn'),
+        navPlayerBtn: document.getElementById('nav-player-btn'),
+        openUploadModalBtn: document.getElementById('open-upload-modal-btn'),
+        libraryView: document.getElementById('library-view'),
+        libraryFilters: document.getElementById('library-filters'),
+        playerView: document.getElementById('player-view'),
+        toggleAudioOptionsBtn: document.getElementById('toggle-audio-options-btn'),
+        audioExtraOptions: document.getElementById('audio-extra-options'),
+
+        miniPlayerBar: document.getElementById('mini-player-bar'),
+        miniOpenPlayerBtn: document.getElementById('mini-open-player-btn'),
+        miniCoverContainer: document.getElementById('mini-cover-container'),
+        miniEpisodeTitle: document.getElementById('mini-episode-title'),
+        miniTimeLabel: document.getElementById('mini-time-label'),
+        miniPlayPauseBtn: document.getElementById('mini-play-pause-btn'),
+
+        uploadModal: document.getElementById('upload-modal'),
+        closeUploadModalBtn: document.getElementById('close-upload-modal-btn'),
+        cancelUploadModalBtn: document.getElementById('cancel-upload-modal-btn'),
+
+        notificationRegion: document.getElementById('notification-region'),
+        notificationBox: document.getElementById('notification-box'),
+        notificationText: document.getElementById('notification-text'),
+        closeNotificationBtn: document.getElementById('close-notification-btn'),
+
+        uploadForm: document.getElementById('upload-form'),
+        audioFileInput: document.getElementById('audio-file-input'),
+        selectedAudioSummary: document.getElementById('selected-audio-summary'),
+        episodeTitleWrapper: document.getElementById('episode-title-wrapper'),
+        episodeTitleInput: document.getElementById('episode-title-input'),
+        coverFileInput: document.getElementById('cover-file-input'),
+        clearUploadCoverBtn: document.getElementById('clear-upload-cover-btn'),
+        uploadCoverPreview: document.getElementById('upload-cover-preview'),
+        uploadCoverLabel: document.getElementById('upload-cover-label'),
+        uploadCoverHint: document.getElementById('upload-cover-hint'),
+        saveEpisodeBtn: document.getElementById('save-episode-btn'),
+
+        episodesList: document.getElementById('episodes-list'),
+        episodeCountBadge: document.getElementById('episode-count-badge'),
+
+        audioEngine: document.getElementById('audio-engine'),
+        playerCoverContainer: document.getElementById('player-cover-container'),
+        playerStatusLabel: document.getElementById('player-status-label'),
+        playerEpisodeTitle: document.getElementById('player-episode-title'),
+        playerEpisodeMeta: document.getElementById('player-episode-meta'),
+        skipBackBtn: document.getElementById('skip-back-btn'),
+        playPauseBtn: document.getElementById('play-pause-btn'),
+        skipForwardBtn: document.getElementById('skip-forward-btn'),
+        seekSlider: document.getElementById('seek-slider'),
+        currentTimeLabel: document.getElementById('current-time-label'),
+        durationTimeLabel: document.getElementById('duration-time-label'),
+        muteBtn: document.getElementById('mute-btn'),
+        volumeSlider: document.getElementById('volume-slider'),
+        speedSelect: document.getElementById('speed-select'),
+
+        coverModal: document.getElementById('cover-modal'),
+        coverModalKicker: document.getElementById('cover-modal-kicker'),
+        coverModalTitle: document.getElementById('cover-modal-title'),
+        coverModalEpisodeName: document.getElementById('cover-modal-episode-name'),
+        closeCoverModalBtn: document.getElementById('close-cover-modal-btn'),
+        cancelCoverModalBtn: document.getElementById('cancel-cover-modal-btn'),
+        modalCoverPreview: document.getElementById('modal-cover-preview'),
+        modalCoverStatus: document.getElementById('modal-cover-status'),
+        modalCoverFileInput: document.getElementById('modal-cover-file-input'),
+        removeExistingCoverBtn: document.getElementById('remove-existing-cover-btn'),
+        saveModalCoverBtn: document.getElementById('save-modal-cover-btn'),
+      };
+
+      // Enlace seguro de eventos
+      function on(element, eventName, handler) {
+        if (element && typeof element.addEventListener === 'function') {
+          element.addEventListener(eventName, handler);
+        }
+      }
+
+      function showNotification(message, type = 'info') {
+        if (!message || !dom.notificationRegion) return;
+        dom.notificationRegion.classList.remove('hidden');
+        dom.notificationText.textContent = message;
+
+        dom.notificationBox.className = 'rounded-xl border px-4 py-2.5 text-xs sm:text-sm flex items-start justify-between gap-4';
+        if (type === 'error') {
+          dom.notificationBox.classList.add('bg-red-950/70', 'border-red-500/40', 'text-red-200');
+        } else if (type === 'success') {
+          dom.notificationBox.classList.add('bg-emerald-950/60', 'border-emerald-500/40', 'text-emerald-200');
+        } else {
+          dom.notificationBox.classList.add('bg-surfaceElev', 'border-borderSubtle', 'text-inkPrimary');
+        }
+      }
+
+      function hideNotification() {
+        if (!dom.notificationRegion) return;
+        dom.notificationRegion.classList.add('hidden');
+        dom.notificationText.textContent = '';
+      }
+
+      function createTrackedObjectUrl(blob) {
+        const url = URL.createObjectURL(blob);
+        state.activeObjectUrls.add(url);
+        return url;
+      }
+
+      function revokeTrackedObjectUrl(url) {
+        if (url && state.activeObjectUrls.has(url)) {
+          URL.revokeObjectURL(url);
+          state.activeObjectUrls.delete(url);
+        }
+      }
+
+      function formatDuration(seconds) {
+        if (!Number.isFinite(seconds) || seconds < 0) return '00:00';
+        const totalSec = Math.floor(seconds);
+        const hours = Math.floor(totalSec / 3600);
+        const minutes = Math.floor((totalSec % 3600) / 60);
+        const secs = totalSec % 60;
+        const mm = String(minutes).padStart(2, '0');
+        const ss = String(secs).padStart(2, '0');
+        return hours > 0 ? `${String(hours).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
+      }
+
+      function formatBytes(bytes) {
+        if (!Number.isFinite(bytes) || bytes <= 0) return '0 KB';
+        const units = ['B', 'KB', 'MB', 'GB'];
+        let index = 0;
+        let value = bytes;
+        while (value >= 1024 && index < units.length - 1) {
+          value /= 1024;
+          index += 1;
+        }
+        return `${value.toFixed(index === 0 ? 0 : 1)} ${units[index]}`;
+      }
+
+      function extractAudioFormat(fileName = '', mimeType = '') {
+        const lowerName = (fileName || '').toLowerCase();
+        const extMatch = lowerName.match(/\.([a-z0-9]+)$/);
+        if (extMatch) return extMatch[1].toUpperCase();
+        if (mimeType) {
+          const parts = mimeType.split('/');
+          if (parts[1]) return parts[1].replace('mpeg', 'MP3').toUpperCase();
+        }
+        return 'AUDIO';
+      }
+
+      function deriveTitleFromFileName(fileName = '') {
+        const withoutPrefix = (fileName || '').replace(/^ep-\d+-[a-z0-9]+_/i, '');
+        const withoutExt = withoutPrefix.replace(/\.[^/.]+$/, '');
+        const cleaned = withoutExt.replace(/[_-]+/g, ' ').replace(/\s+/g, ' ').trim();
+        return cleaned || 'Episodio sin título';
+      }
+
+      function isValidAudioFile(file) {
+        if (!file) return false;
+        if (file.type && file.type.startsWith('audio/')) return true;
+        const lowerName = (file.name || '').toLowerCase();
+        return ALLOWED_AUDIO_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+      }
+
+      function isDriveAudioFile(driveFile) {
+        if (!driveFile || !driveFile.name) return false;
+        const lowerName = driveFile.name.toLowerCase();
+        if (lowerName === DRIVE_STATE_FILE.toLowerCase()) return false;
+        if (lowerName.includes('_cover_') || lowerName.startsWith('default_podcast_cover_')) return false;
+        const mime = (driveFile.mimeType || '').toLowerCase();
+        if (mime === 'application/vnd.google-apps.folder') return false;
+        if (mime.startsWith('image/')) return false;
+        if (mime.startsWith('audio/')) return true;
+        return ALLOWED_AUDIO_EXTENSIONS.some((ext) => lowerName.endsWith(ext));
+      }
+
+      function isValidCoverImage(file) {
+        if (!file) return false;
+        if (ALLOWED_IMAGE_TYPES.has(file.type)) return true;
+        const lowerName = (file.name || '').toLowerCase();
+        return (
+          lowerName.endsWith('.jpg') ||
+          lowerName.endsWith('.jpeg') ||
+          lowerName.endsWith('.png') ||
+          lowerName.endsWith('.webp')
+        );
+      }
+
+      function getEffectiveCoverBlob(episode) {
+        if (episode && episode.coverBlob instanceof Blob) {
+          return episode.coverBlob;
+        }
+        if (state.defaultCoverBlob instanceof Blob) {
+          return state.defaultCoverBlob;
+        }
+        return null;
+      }
+
+      function updateDefaultCoverBadgeUI() {
+        if (!dom.defaultCoverIndicator) return;
+        const hasDefault = state.defaultCoverBlob instanceof Blob;
+        dom.defaultCoverIndicator.className = hasDefault
+          ? 'w-2 h-2 rounded-full bg-amber-400 shrink-0'
+          : 'w-2 h-2 rounded-full bg-inkMuted shrink-0';
+      }
+
+      function findLocalEpisodeBySignature(fileName, fileSize) {
+        const normName = (fileName || '').trim().toLowerCase();
+        const numericSize = Number(fileSize || 0);
+        return state.episodes.find((ep) => {
+          const epName = (ep.fileName || '').trim().toLowerCase();
+          if (epName !== normName) return false;
+          if (numericSize > 0 && Number(ep.size || 0) > 0) {
+            return Number(ep.size) === numericSize;
+          }
+          return true;
+        }) || null;
+      }
+
+      function getEpisodeListenState(episode) {
+        const duration = Number.isFinite(episode.duration) && episode.duration > 0 ? episode.duration : 0;
+        const rawProgress = Number.isFinite(episode.progress) && episode.progress > 0 ? episode.progress : 0;
+        const progress = duration > 0 ? Math.min(rawProgress, duration) : rawProgress;
+
+        const isCompleted =
+          Boolean(episode.completed) ||
+          (duration > 15 && (duration - progress <= 5 || progress / duration >= 0.96));
+
+        if (isCompleted) {
+          return {
+            status: 'completed',
+            inProgress: false,
+            percent: 100,
+            progress: duration || progress,
+            remaining: 0,
+          };
+        }
+
+        if (progress >= 3) {
+          const percent = duration > 0 ? Math.min(99, Math.max(2, Math.round((progress / duration) * 100))) : 5;
+          const remaining = duration > 0 ? Math.max(0, duration - progress) : 0;
+          return {
+            status: 'pending',
+            inProgress: true,
+            percent,
+            progress,
+            remaining,
+          };
+        }
+
+        return {
+          status: 'pending',
+          inProgress: false,
+          percent: 0,
+          progress: 0,
+          remaining: duration,
+        };
+      }
+
+      function recordCurrentEpisodeProgress(forceSave = false, syncCloud = false) {
+        if (!state.currentEpisodeId) return;
+        const episode = state.episodes.find((ep) => ep.id === state.currentEpisodeId);
+        if (!episode) return;
+
+        const currentTime = Number.isFinite(dom.audioEngine.currentTime) ? dom.audioEngine.currentTime : 0;
+        const duration = Number.isFinite(dom.audioEngine.duration) && dom.audioEngine.duration > 0
+          ? dom.audioEngine.duration
+          : (episode.duration || 0);
+
+        if (duration > 0 && Math.abs((episode.duration || 0) - duration) > 0.5) {
+          episode.duration = duration;
+        }
+
+        episode.progress = currentTime;
+        if (duration > 15 && (duration - currentTime <= 5 || currentTime / duration >= 0.96)) {
+          episode.completed = true;
+        } else if (currentTime >= 3 && episode.completed && duration - currentTime > 10) {
+          episode.completed = false;
+        }
+
+        state.settings.lastEpisodeId = episode.id;
+        state.settings.lastPosition = currentTime;
+
+        const now = Date.now();
+        if (forceSave || now - state.lastProgressSaveTime >= 3000) {
+          state.lastProgressSaveTime = now;
+          if (state.db) {
+            putRecordInDB(state.db, episode).catch(() => {});
+          }
+          persistSettingsDebounced(syncCloud);
+        }
+      }
+
+      async function toggleEpisodeCompletedManual(episodeId) {
+        const episode = state.episodes.find((ep) => ep.id === episodeId);
+        if (!episode) return;
+
+        const listenInfo = getEpisodeListenState(episode);
+        if (listenInfo.status === 'completed') {
+          episode.completed = false;
+          episode.progress = 0;
+          if (state.currentEpisodeId === episode.id) {
+            dom.audioEngine.currentTime = 0;
+            state.settings.lastPosition = 0;
+          }
+          showNotification(`"${episode.title}" marcado como pendiente por escuchar.`, 'info');
+        } else {
+          episode.completed = true;
+          episode.progress = episode.duration || episode.progress || 0;
+          if (state.currentEpisodeId === episode.id && state.isPlaying) {
+            dom.audioEngine.pause();
+          }
+          showNotification(`"${episode.title}" marcado como escuchado.`, 'success');
+        }
+
+        if (state.db) {
+          try {
+            await putRecordInDB(state.db, episode);
+          } catch (_err) {}
+        }
+        persistSettingsDebounced(true);
+        renderEpisodesLibrary();
+        renderPlayerUI();
+      }
+
+      // ==========================================
+      // PERSISTENCIA DE CONFIGURACIÓN Y SESIÓN DRIVE
+      // ==========================================
+      function saveDriveSessionToStorage() {
+        try {
+          const payload = {
+            accessToken: state.drive.accessToken || '',
+            tokenExpiresAt: state.drive.tokenExpiresAt || 0,
+            scope: state.drive.scope || '',
+            folderId: state.drive.folderId || '',
+            stateFileId: state.drive.stateFileId || '',
+            hasAuthorizedOnce: Boolean(state.drive.hasAuthorizedOnce),
+          };
+          localStorage.setItem(DRIVE_SESSION_KEY, JSON.stringify(payload));
+        } catch (_err) {}
+      }
+
+      function clearDriveTokenFromStorage(forgetAuthorization = false) {
+        state.drive.accessToken = '';
+        state.drive.tokenExpiresAt = 0;
+        if (forgetAuthorization) {
+          state.drive.scope = '';
+          state.drive.folderId = '';
+          state.drive.stateFileId = '';
+          state.drive.hasAuthorizedOnce = false;
+        }
+        saveDriveSessionToStorage();
+      }
+
+      function hasValidDriveToken() {
+        return Boolean(
+          state.drive.accessToken &&
+          state.drive.scope === DRIVE_SCOPE &&
+          state.drive.tokenExpiresAt > Date.now() + 30000
+        );
+      }
+
+      function loadLocalSettings() {
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              state.settings = { ...state.settings, ...parsed };
+            }
+          }
+
+          const savedClientId = localStorage.getItem(DRIVE_CLIENT_ID_KEY);
+          if (savedClientId) {
+            state.drive.clientId = savedClientId;
+            dom.googleClientIdInput.value = savedClientId;
+          }
+
+          const rawSession = localStorage.getItem(DRIVE_SESSION_KEY);
+          if (rawSession) {
+            const session = JSON.parse(rawSession);
+            if (session && typeof session === 'object') {
+              state.drive.folderId = session.folderId || '';
+              state.drive.stateFileId = session.stateFileId || '';
+              state.drive.scope = session.scope || '';
+              state.drive.hasAuthorizedOnce = Boolean(session.hasAuthorizedOnce && session.scope === DRIVE_SCOPE);
+              if (
+                session.accessToken &&
+                session.scope === DRIVE_SCOPE &&
+                Number(session.tokenExpiresAt) > Date.now() + 30000
+              ) {
+                state.drive.accessToken = session.accessToken;
+                state.drive.tokenExpiresAt = Number(session.tokenExpiresAt);
+              }
+            }
+          }
+        } catch (_err) {}
+      }
+
+      let saveSettingsTimer = null;
+      function persistSettingsDebounced(syncCloud = false) {
+        try {
+          localStorage.setItem(SETTINGS_KEY, JSON.stringify(state.settings));
+        } catch (_err) {}
+
+        if (syncCloud && hasValidDriveToken()) {
+          clearTimeout(saveSettingsTimer);
+          saveSettingsTimer = setTimeout(() => {
+            uploadDriveCatalogState().catch(() => {});
+          }, 2500);
+        }
+      }
+
+      // ==========================================
+      // PORTADA SVG DE RESPALDO
+      // ==========================================
+      function renderFallbackCover(container, titleText = '') {
+        if (!container) return;
+        container.innerHTML = '';
+        const palettes = [
+          { bg1: '#181e29', bg2: '#0f131a', accent: '#f59e0b', ring: '#2b3446' },
+          { bg1: '#1c1926', bg2: '#100e17', accent: '#cbd5e1', ring: '#312c42' },
+          { bg1: '#142124', bg2: '#0c1416', accent: '#38bdf8', ring: '#22383d' },
+          { bg1: '#211b16', bg2: '#13100d', accent: '#fbbf24', ring: '#3b3026' },
+        ];
+
+        let hash = 0;
+        for (let i = 0; i < titleText.length; i += 1) {
+          hash = (hash * 31 + titleText.charCodeAt(i)) >>> 0;
+        }
+        const palette = palettes[hash % palettes.length];
+        const initials = (titleText.trim().slice(0, 2) || 'EP').toUpperCase();
+
+        const svgNS = 'http://www.w3.org/2000/svg';
+        const svg = document.createElementNS(svgNS, 'svg');
+        svg.setAttribute('viewBox', '0 0 120 120');
+        svg.setAttribute('class', 'w-full h-full block');
+        svg.setAttribute('aria-hidden', 'true');
+
+        const defs = document.createElementNS(svgNS, 'defs');
+        const grad = document.createElementNS(svgNS, 'linearGradient');
+        const gradId = `grad-${hash}-${Math.random().toString(36).slice(2, 7)}`;
+        grad.setAttribute('id', gradId);
+        grad.setAttribute('x1', '0%');
+        grad.setAttribute('y1', '0%');
+        grad.setAttribute('x2', '100%');
+        grad.setAttribute('y2', '100%');
+
+        const stop1 = document.createElementNS(svgNS, 'stop');
+        stop1.setAttribute('offset', '0%');
+        stop1.setAttribute('stop-color', palette.bg1);
+
+        const stop2 = document.createElementNS(svgNS, 'stop');
+        stop2.setAttribute('offset', '100%');
+        stop2.setAttribute('stop-color', palette.bg2);
+
+        grad.append(stop1, stop2);
+        defs.appendChild(grad);
+        svg.appendChild(defs);
+
+        const bgRect = document.createElementNS(svgNS, 'rect');
+        bgRect.setAttribute('width', '120');
+        bgRect.setAttribute('height', '120');
+        bgRect.setAttribute('fill', `url(#${gradId})`);
+        svg.appendChild(bgRect);
+
+        const outerCircle = document.createElementNS(svgNS, 'circle');
+        outerCircle.setAttribute('cx', '60');
+        outerCircle.setAttribute('cy', '60');
+        outerCircle.setAttribute('r', '42');
+        outerCircle.setAttribute('fill', 'none');
+        outerCircle.setAttribute('stroke', palette.ring);
+        outerCircle.setAttribute('stroke-width', '1.5');
+        svg.appendChild(outerCircle);
+
+        const dot = document.createElementNS(svgNS, 'circle');
+        dot.setAttribute('cx', '92');
+        dot.setAttribute('cy', '28');
+        dot.setAttribute('r', '4.5');
+        dot.setAttribute('fill', palette.accent);
+        svg.appendChild(dot);
+
+        const label = document.createElementNS(svgNS, 'text');
+        label.setAttribute('x', '60');
+        label.setAttribute('y', '66');
+        label.setAttribute('text-anchor', 'middle');
+        label.setAttribute('fill', '#f3f4f6');
+        label.setAttribute('font-family', 'Inter, system-ui, sans-serif');
+        label.setAttribute('font-size', '22');
+        label.setAttribute('font-weight', '600');
+        label.setAttribute('letter-spacing', '1.5');
+        label.textContent = initials;
+        svg.appendChild(label);
+
+        container.appendChild(svg);
+      }
+
+      function renderCoverIntoContainer(container, coverBlob, fallbackTitle = '') {
+        if (!container) return;
+        container.innerHTML = '';
+        if (coverBlob instanceof Blob) {
+          const img = document.createElement('img');
+          const url = createTrackedObjectUrl(coverBlob);
+          img.src = url;
+          img.alt = fallbackTitle ? `Portada de ${fallbackTitle}` : 'Portada del episodio';
+          img.className = 'w-full h-full object-cover block';
+          img.onerror = () => {
+            revokeTrackedObjectUrl(url);
+            renderFallbackCover(container, fallbackTitle);
+          };
+          container.appendChild(img);
+        } else {
+          renderFallbackCover(container, fallbackTitle);
+        }
+      }
+
+      // ==========================================
+      // INDEXEDDB (EPISODIOS Y PORTADA GENERAL)
+      // ==========================================
+      function openDatabase() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            reject(new Error('Este navegador no soporta IndexedDB.'));
+            return;
+          }
+          const request = indexedDB.open(DB_NAME, DB_VERSION);
+          request.onupgradeneeded = (event) => {
+            const db = event.target.result;
+            if (!db.objectStoreNames.contains(STORE_NAME)) {
+              const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+              store.createIndex('createdAt', 'createdAt', { unique: false });
+            }
+          };
+          request.onsuccess = (event) => resolve(event.target.result);
+          request.onerror = (event) => reject(event.target.error || new Error('No se pudo abrir la base de datos local.'));
+        });
+      }
+
+      function getAllRecordsFromDB(db) {
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.getAll();
+            request.onsuccess = () => {
+              const allItems = Array.isArray(request.result) ? request.result : [];
+              let defaultCoverRecord = null;
+              const episodes = [];
+
+              allItems.forEach((item) => {
+                if (item && item.id === DEFAULT_COVER_DB_ID) {
+                  defaultCoverRecord = item;
+                } else if (item && item.id) {
+                  episodes.push(item);
+                }
+              });
+
+              episodes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+              resolve({ episodes, defaultCoverRecord });
+            };
+            request.onerror = (event) => reject(event.target.error || new Error('Error al leer episodios.'));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function putRecordInDB(db, record) {
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.put(record);
+            request.onsuccess = () => resolve();
+            request.onerror = (event) => {
+              const err = event.target.error;
+              if (err && err.name === 'QuotaExceededError') {
+                reject(new Error('Espacio local lleno. Elimina episodios antiguos o usa Google Drive.'));
+              } else {
+                reject(err || new Error('No se pudo guardar localmente.'));
+              }
+            };
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      function deleteRecordFromDB(db, id) {
+        return new Promise((resolve, reject) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            const request = store.delete(id);
+            request.onsuccess = () => resolve();
+            request.onerror = (event) => reject(event.target.error || new Error('No se pudo eliminar el registro.'));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      async function saveDefaultCoverStateToDB() {
+        if (!state.db) return;
+        if (state.defaultCoverBlob instanceof Blob) {
+          await putRecordInDB(state.db, {
+            id: DEFAULT_COVER_DB_ID,
+            coverBlob: state.defaultCoverBlob,
+            coverName: state.defaultCoverName || 'portada-general.jpg',
+            driveCoverFileId: state.defaultCoverDriveFileId || null,
+            updatedAt: Date.now(),
+          });
+        } else {
+          await deleteRecordFromDB(state.db, DEFAULT_COVER_DB_ID);
+        }
+      }
+
+      async function refreshStorageQuotaBadge() {
+        if (hasValidDriveToken()) {
+          dom.storageStatus.textContent = 'Conectado a Google Drive';
+          return;
+        }
+        try {
+          if (navigator.storage && typeof navigator.storage.estimate === 'function') {
+            const estimate = await navigator.storage.estimate();
+            if (typeof estimate.usage === 'number') {
+              dom.storageStatus.textContent = `Local: ${formatBytes(estimate.usage)}`;
+              return;
+            }
+          }
+          dom.storageStatus.textContent = 'Almacenamiento local listo';
+        } catch (_err) {
+          dom.storageStatus.textContent = 'Almacenamiento local listo';
+        }
+      }
+
+      async function requestPersistentStorageProtection() {
+        try {
+          if (navigator.storage && typeof navigator.storage.persisted === 'function') {
+            const persisted = await navigator.storage.persisted();
+            if (!persisted && typeof navigator.storage.persist === 'function') {
+              await navigator.storage.persist();
+            }
+          }
+        } catch (_err) {}
+      }
+
+      // ==========================================
+      // GOOGLE DRIVE API + ESCANEO AUTOMÁTICO
+      // ==========================================
+      function getSafeMimeType(fileName = '', rawMimeType = '', fallback = 'application/octet-stream') {
+        const clean = (rawMimeType || '').trim().toLowerCase();
+        if (clean && !clean.includes('*') && clean.includes('/')) {
+          return clean;
+        }
+        const lower = (fileName || '').toLowerCase();
+        if (lower.endsWith('.mp3')) return 'audio/mpeg';
+        if (lower.endsWith('.m4a') || lower.endsWith('.mp4')) return 'audio/mp4';
+        if (lower.endsWith('.wav')) return 'audio/wav';
+        if (lower.endsWith('.ogg')) return 'audio/ogg';
+        if (lower.endsWith('.opus')) return 'audio/ogg';
+        if (lower.endsWith('.aac')) return 'audio/aac';
+        if (lower.endsWith('.flac')) return 'audio/flac';
+        if (lower.endsWith('.webm')) return 'audio/webm';
+        if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+        if (lower.endsWith('.png')) return 'image/png';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        if (lower.endsWith('.json')) return 'application/json';
+        return fallback;
+      }
+
+      function updateDriveUIStatus(connected, labelText = '') {
+        if (connected) {
+          dom.driveStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-400 shrink-0';
+          dom.driveBadge.textContent = 'Conectado';
+          dom.driveBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+          dom.driveConnectionLabel.textContent = labelText || `Carpeta "${DRIVE_FOLDER_NAME}" activa`;
+          dom.manualSyncDriveBtn.classList.remove('hidden');
+          dom.disconnectGoogleDriveBtn.classList.remove('hidden');
+          dom.syncDriveQuickBtn.classList.remove('hidden');
+          dom.connectGoogleDriveBtn.textContent = 'Reconectar cuenta';
+        } else {
+          dom.driveStatusDot.className = 'w-2 h-2 rounded-full bg-inkMuted shrink-0';
+          dom.driveBadge.textContent = 'Local';
+          dom.driveBadge.className = 'text-[11px] font-semibold px-2.5 py-1 rounded-full bg-surfaceElev text-inkSecondary border border-borderSubtle';
+          dom.driveConnectionLabel.textContent = labelText || (state.drive.hasAuthorizedOnce ? 'Sesión vencida · Pulsa Conectar para renovar' : 'No conectado');
+          dom.manualSyncDriveBtn.classList.add('hidden');
+          dom.disconnectGoogleDriveBtn.classList.add('hidden');
+          dom.syncDriveQuickBtn.classList.add('hidden');
+          dom.connectGoogleDriveBtn.textContent = state.drive.hasAuthorizedOnce ? 'Reconectar rápido' : 'Conectar con Google Drive';
+        }
+        refreshStorageQuotaBadge();
+      }
+
+      async function driveFetch(url, options = {}, stepLabel = 'conectar con Google Drive') {
+        if (!hasValidDriveToken()) {
+          clearDriveTokenFromStorage(false);
+          updateDriveUIStatus(false, 'Sesión vencida · Pulsa Drive para reconectar');
+          const authErr = new Error('La sesión de Google Drive venció. Pulsa "Drive" para reconectar.');
+          authErr.status = 401;
+          throw authErr;
+        }
+        const headers = new Headers(options.headers || {});
+        headers.set('Authorization', `Bearer ${state.drive.accessToken}`);
+
+        let res;
+        try {
+          res = await fetch(url, { ...options, headers });
+        } catch (_networkErr) {
+          throw new Error(`Error de red al ${stepLabel}. Revisa tu conexión o vuelve a conectar Drive.`);
+        }
+
+        if (res.status === 401) {
+          clearDriveTokenFromStorage(false);
+          updateDriveUIStatus(false, 'Sesión expirada. Vuelve a conectar.');
+          const authErr = new Error('La sesión de Google Drive expiró. Pulsa "Drive" para reconectar.');
+          authErr.status = 401;
+          throw authErr;
+        }
+        if (!res.ok) {
+          const errText = await res.text().catch(() => '');
+          const apiErr = new Error(`Google Drive respondió ${res.status} al ${stepLabel}: ${errText.slice(0, 140)}`);
+          apiErr.status = res.status;
+          throw apiErr;
+        }
+        return res;
+      }
+
+      async function ensureDriveFolder() {
+        if (state.drive.folderId) return state.drive.folderId;
+        const q = encodeURIComponent(`name='${DRIVE_FOLDER_NAME}' and mimeType='application/vnd.google-apps.folder' and trashed=false`);
+        const searchRes = await driveFetch(
+          `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)`,
+          {},
+          'buscar la carpeta en Drive'
+        );
+        const searchData = await searchRes.json();
+        if (Array.isArray(searchData.files) && searchData.files.length > 0) {
+          state.drive.folderId = searchData.files[0].id;
+          saveDriveSessionToStorage();
+          return state.drive.folderId;
+        }
+
+        const createRes = await driveFetch(
+          'https://www.googleapis.com/drive/v3/files?fields=id',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+            body: JSON.stringify({
+              name: DRIVE_FOLDER_NAME,
+              mimeType: 'application/vnd.google-apps.folder',
+            }),
+          },
+          'crear la carpeta en Drive'
+        );
+        const created = await createRes.json();
+        state.drive.folderId = created.id;
+        saveDriveSessionToStorage();
+        return state.drive.folderId;
+      }
+
+      async function listAllFilesInDriveFolder(folderId) {
+        const allFiles = [];
+        let pageToken = '';
+
+        do {
+          const q = encodeURIComponent(`'${folderId}' in parents and trashed=false`);
+          const pageParam = pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '';
+          const url = `https://www.googleapis.com/drive/v3/files?q=${q}&pageSize=100&fields=nextPageToken,files(id,name,mimeType,size,createdTime)${pageParam}`;
+          const res = await driveFetch(url, {}, 'escanear carpeta en Drive');
+          const data = await res.json();
+          if (Array.isArray(data.files)) {
+            allFiles.push(...data.files);
+          }
+          pageToken = data.nextPageToken || '';
+        } while (pageToken);
+
+        return allFiles;
+      }
+
+      async function uploadFileToDrive(fileName, blob, rawMimeType, existingFileId = null, stepLabel = 'subir archivo') {
+        const safeMimeType = getSafeMimeType(fileName, rawMimeType || (blob && blob.type) || '');
+        const folderId = await ensureDriveFolder();
+        const metadata = existingFileId
+          ? { name: fileName, mimeType: safeMimeType }
+          : { name: fileName, mimeType: safeMimeType, parents: [folderId] };
+
+        const initEndpoint = existingFileId
+          ? `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(existingFileId)}?uploadType=resumable&fields=id`
+          : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id';
+
+        const initRes = await driveFetch(
+          initEndpoint,
+          {
+            method: existingFileId ? 'PATCH' : 'POST',
+            headers: {
+              'Content-Type': 'application/json; charset=UTF-8',
+              'X-Upload-Content-Type': safeMimeType,
+              'X-Upload-Content-Length': String(blob.size || 0),
+            },
+            body: JSON.stringify(metadata),
+          },
+          `iniciar ${stepLabel}`
+        );
+
+        const uploadUrl = initRes.headers.get('Location') || initRes.headers.get('location');
+
+        if (uploadUrl) {
+          let putRes;
+          try {
+            putRes = await fetch(uploadUrl, {
+              method: 'PUT',
+              headers: {
+                'Content-Type': safeMimeType,
+              },
+              body: blob,
+            });
+          } catch (_netErr) {
+            throw new Error(`Se cortó la conexión al ${stepLabel}. Intenta sincronizar de nuevo.`);
+          }
+
+          if (!putRes.ok) {
+            const errBody = await putRes.text().catch(() => '');
+            const putErr = new Error(`Google Drive respondió ${putRes.status} al ${stepLabel}: ${errBody.slice(0, 140)}`);
+            putErr.status = putRes.status;
+            throw putErr;
+          }
+
+          const putData = await putRes.json();
+          return putData.id || existingFileId;
+        }
+
+        // Respaldo en 2 pasos
+        let targetId = existingFileId;
+        if (!targetId) {
+          const createRes = await driveFetch(
+            'https://www.googleapis.com/drive/v3/files?fields=id',
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json; charset=UTF-8' },
+              body: JSON.stringify(metadata),
+            },
+            `registrar ${stepLabel}`
+          );
+          const created = await createRes.json();
+          targetId = created.id;
+        }
+
+        const mediaRes = await driveFetch(
+          `https://www.googleapis.com/upload/drive/v3/files/${encodeURIComponent(targetId)}?uploadType=media&fields=id`,
+          {
+            method: 'PATCH',
+            headers: {
+              'Content-Type': safeMimeType,
+            },
+            body: blob,
+          },
+          stepLabel
+        );
+        const mediaData = await mediaRes.json();
+        return mediaData.id || targetId;
+      }
+
+      async function deleteDriveFileById(fileId) {
+        if (!fileId || !hasValidDriveToken()) return;
+        try {
+          await driveFetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' }, 'eliminar archivo de Drive');
+        } catch (_err) {}
+      }
+
+      async function uploadDriveCatalogState() {
+        if (!hasValidDriveToken()) return;
+        const folderId = await ensureDriveFolder();
+
+        if (!state.drive.stateFileId) {
+          const q = encodeURIComponent(`name='${DRIVE_STATE_FILE}' and '${folderId}' in parents and trashed=false`);
+          const res = await driveFetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, {}, 'buscar catálogo en Drive');
+          const data = await res.json();
+          if (Array.isArray(data.files) && data.files.length > 0) {
+            state.drive.stateFileId = data.files[0].id;
+            saveDriveSessionToStorage();
+          }
+        }
+
+        const catalogPayload = {
+          updatedAt: Date.now(),
+          settings: state.settings,
+          defaultCover: state.defaultCoverDriveFileId
+            ? {
+                fileId: state.defaultCoverDriveFileId,
+                name: state.defaultCoverName || 'portada-general.jpg',
+              }
+            : null,
+          episodes: state.episodes.map((ep) => ({
+            id: ep.id,
+            title: ep.title,
+            fileName: ep.fileName,
+            format: ep.format,
+            mimeType: getSafeMimeType(ep.fileName, ep.mimeType, 'audio/mpeg'),
+            size: ep.size,
+            duration: ep.duration,
+            progress: ep.progress || 0,
+            completed: Boolean(ep.completed),
+            coverName: ep.coverName || '',
+            createdAt: ep.createdAt,
+            driveAudioFileId: ep.driveAudioFileId || null,
+            driveCoverFileId: ep.driveCoverFileId || null,
+          })),
+        };
+
+        const jsonBlob = new Blob([JSON.stringify(catalogPayload, null, 2)], { type: 'application/json' });
+        try {
+          state.drive.stateFileId = await uploadFileToDrive(
+            DRIVE_STATE_FILE,
+            jsonBlob,
+            'application/json',
+            state.drive.stateFileId || null,
+            'guardar catálogo en Drive'
+          );
+          saveDriveSessionToStorage();
+        } catch (err) {
+          if (err && err.status === 404 && state.drive.stateFileId) {
+            state.drive.stateFileId = '';
+            state.drive.stateFileId = await uploadFileToDrive(
+              DRIVE_STATE_FILE,
+              jsonBlob,
+              'application/json',
+              null,
+              'crear catálogo en Drive'
+            );
+            saveDriveSessionToStorage();
+          } else {
+            throw err;
+          }
+        }
+      }
+
+      async function syncWithGoogleDrive(silent = false) {
+        if (!hasValidDriveToken() || state.drive.isSyncing) return;
+        state.drive.isSyncing = true;
+        updateDriveUIStatus(true, 'Escaneando y sincronizando Drive...');
+
+        let importedFromCatalog = 0;
+        let discoveredExternalCount = 0;
+
+        try {
+          const folderId = await ensureDriveFolder();
+          const folderFiles = await listAllFilesInDriveFolder(folderId);
+          const catalogEntry = folderFiles.find((f) => f.name === DRIVE_STATE_FILE);
+
+          let remoteCatalog = null;
+          if (catalogEntry) {
+            state.drive.stateFileId = catalogEntry.id;
+            saveDriveSessionToStorage();
+            const fileRes = await driveFetch(
+              `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(catalogEntry.id)}?alt=media`,
+              {},
+              'descargar catálogo de Drive'
+            );
+            const rawText = await fileRes.text();
+            if (rawText && rawText.trim()) {
+              try {
+                remoteCatalog = JSON.parse(rawText);
+              } catch (_parseErr) {
+                remoteCatalog = null;
+              }
+            }
+          }
+
+          // 0. Sincronizar Portada General entre local y Drive
+          if (state.defaultCoverBlob instanceof Blob && !state.defaultCoverDriveFileId) {
+            state.defaultCoverDriveFileId = await uploadFileToDrive(
+              `default_podcast_cover_${state.defaultCoverName || 'portada.jpg'}`,
+              state.defaultCoverBlob,
+              getSafeMimeType(state.defaultCoverName, state.defaultCoverBlob.type, 'image/jpeg'),
+              null,
+              'subir portada general'
+            );
+            await saveDefaultCoverStateToDB();
+          } else if (
+            !(state.defaultCoverBlob instanceof Blob) &&
+            remoteCatalog &&
+            remoteCatalog.defaultCover &&
+            remoteCatalog.defaultCover.fileId
+          ) {
+            try {
+              const defCoverRes = await driveFetch(
+                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteCatalog.defaultCover.fileId)}?alt=media`,
+                {},
+                'descargar portada general'
+              );
+              state.defaultCoverBlob = await defCoverRes.blob();
+              state.defaultCoverName = remoteCatalog.defaultCover.name || 'portada-general.jpg';
+              state.defaultCoverDriveFileId = remoteCatalog.defaultCover.fileId;
+              await saveDefaultCoverStateToDB();
+              updateDefaultCoverBadgeUI();
+              updateUploadCoverPreview();
+            } catch (_err) {}
+          }
+
+          // 1. Subir episodios locales pendientes a Google Drive
+          for (let i = 0; i < state.episodes.length; i += 1) {
+            const ep = state.episodes[i];
+            let changed = false;
+            if (!ep.driveAudioFileId && ep.audioBlob instanceof Blob) {
+              dom.storageStatus.textContent = `Subiendo "${ep.title}" a Drive...`;
+              ep.driveAudioFileId = await uploadFileToDrive(
+                `${ep.id}_${ep.fileName || 'audio.mp3'}`,
+                ep.audioBlob,
+                getSafeMimeType(ep.fileName, ep.mimeType, 'audio/mpeg'),
+                null,
+                `subir audio "${ep.title}"`
+              );
+              changed = true;
+            }
+            if (!ep.driveCoverFileId && ep.coverBlob instanceof Blob) {
+              ep.driveCoverFileId = await uploadFileToDrive(
+                `${ep.id}_cover_${ep.coverName || 'cover.jpg'}`,
+                ep.coverBlob,
+                getSafeMimeType(ep.coverName, ep.coverBlob.type, 'image/jpeg'),
+                null,
+                `subir portada de "${ep.title}"`
+              );
+              changed = true;
+            }
+            if (changed && state.db) {
+              await putRecordInDB(state.db, ep);
+            }
+          }
+
+          // 2. Descargar episodios registrados en el catálogo de Drive que falten localmente
+          if (remoteCatalog && Array.isArray(remoteCatalog.episodes)) {
+            const localById = new Map(state.episodes.map((ep) => [ep.id, ep]));
+            const localByDriveId = new Map(
+              state.episodes.filter((ep) => ep.driveAudioFileId).map((ep) => [ep.driveAudioFileId, ep])
+            );
+
+            for (const remoteEp of remoteCatalog.episodes) {
+              const existingLocal = localById.get(remoteEp.id) || (remoteEp.driveAudioFileId ? localByDriveId.get(remoteEp.driveAudioFileId) : null);
+              if (existingLocal) {
+                if (!existingLocal.progress && !existingLocal.completed && (remoteEp.progress || remoteEp.completed)) {
+                  existingLocal.progress = remoteEp.progress || 0;
+                  existingLocal.completed = Boolean(remoteEp.completed);
+                  if (state.db) {
+                    await putRecordInDB(state.db, existingLocal);
+                  }
+                }
+                continue;
+              }
+
+              if (remoteEp.driveAudioFileId) {
+                dom.storageStatus.textContent = `Descargando "${remoteEp.title}" de Drive...`;
+                try {
+                  const audioRes = await driveFetch(
+                    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteEp.driveAudioFileId)}?alt=media`,
+                    {},
+                    `descargar "${remoteEp.title}"`
+                  );
+                  const audioBlob = await audioRes.blob();
+
+                  let coverBlob = null;
+                  if (remoteEp.driveCoverFileId) {
+                    try {
+                      const coverRes = await driveFetch(
+                        `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(remoteEp.driveCoverFileId)}?alt=media`,
+                        {},
+                        'descargar portada'
+                      );
+                      coverBlob = await coverRes.blob();
+                    } catch (_err) {}
+                  }
+
+                  const hydratedEp = {
+                    ...remoteEp,
+                    progress: remoteEp.progress || 0,
+                    completed: Boolean(remoteEp.completed),
+                    audioBlob,
+                    coverBlob,
+                  };
+                  if (state.db) {
+                    await putRecordInDB(state.db, hydratedEp);
+                  }
+                  state.episodes.push(hydratedEp);
+                  importedFromCatalog += 1;
+                } catch (_missingErr) {}
+              }
+            }
+
+            if (remoteCatalog.settings) {
+              state.settings = { ...state.settings, ...remoteCatalog.settings };
+              applySavedSettingsToPlayer();
+            }
+          }
+
+          // 3. Escanear la carpeta Mis_Podcasts_App buscando audios nuevos subidos externamente
+          const knownDriveFileIds = new Set();
+          if (state.defaultCoverDriveFileId) knownDriveFileIds.add(state.defaultCoverDriveFileId);
+          state.episodes.forEach((ep) => {
+            if (ep.driveAudioFileId) knownDriveFileIds.add(ep.driveAudioFileId);
+            if (ep.driveCoverFileId) knownDriveFileIds.add(ep.driveCoverFileId);
+          });
+
+          const externalAudioFiles = folderFiles.filter(
+            (file) => !knownDriveFileIds.has(file.id) && isDriveAudioFile(file)
+          );
+
+          for (const driveFile of externalAudioFiles) {
+            const parsedSize = Number(driveFile.size || 0);
+            const duplicateLocal = findLocalEpisodeBySignature(driveFile.name, parsedSize);
+            if (duplicateLocal) {
+              if (!duplicateLocal.driveAudioFileId) {
+                duplicateLocal.driveAudioFileId = driveFile.id;
+                if (state.db) await putRecordInDB(state.db, duplicateLocal);
+              }
+              continue;
+            }
+
+            const cleanTitle = deriveTitleFromFileName(driveFile.name);
+            dom.storageStatus.textContent = `Importando nuevo audio "${cleanTitle}"...`;
+
+            try {
+              const audioRes = await driveFetch(
+                `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFile.id)}?alt=media`,
+                {},
+                `importar "${cleanTitle}"`
+              );
+              const rawBlob = await audioRes.blob();
+              const safeMime = getSafeMimeType(driveFile.name, driveFile.mimeType || rawBlob.type, 'audio/mpeg');
+              const audioBlob = rawBlob.type ? rawBlob : new Blob([rawBlob], { type: safeMime });
+              const detectedDuration = await probeAudioDuration(audioBlob);
+              const createdTimestamp = driveFile.createdTime ? Date.parse(driveFile.createdTime) : Date.now();
+
+              const newEpisode = {
+                id: `ep-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`,
+                title: cleanTitle,
+                fileName: driveFile.name,
+                format: extractAudioFormat(driveFile.name, safeMime),
+                mimeType: safeMime,
+                size: parsedSize || audioBlob.size || 0,
+                duration: detectedDuration,
+                progress: 0,
+                completed: false,
+                audioBlob,
+                coverBlob: null,
+                coverName: '',
+                driveAudioFileId: driveFile.id,
+                driveCoverFileId: null,
+                createdAt: Number.isFinite(createdTimestamp) ? createdTimestamp : Date.now(),
+              };
+
+              if (state.db) {
+                await putRecordInDB(state.db, newEpisode);
+              }
+              state.episodes.push(newEpisode);
+              discoveredExternalCount += 1;
+            } catch (_importErr) {}
+          }
+
+          state.episodes.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+
+          // 4. Guardar catálogo actualizado en Google Drive
+          await uploadDriveCatalogState();
+          state.lastPlayerCoverKey = '';
+          state.lastMiniCoverKey = '';
+          renderEpisodesLibrary();
+          renderPlayerUI();
+          updateDriveUIStatus(true, `Sincronizado (${state.episodes.length} episodios en Drive)`);
+
+          if (discoveredExternalCount > 0) {
+            const label = discoveredExternalCount === 1
+              ? 'Se detectó e importó 1 audio nuevo desde tu carpeta de Google Drive.'
+              : `Se detectaron e importaron ${discoveredExternalCount} audios nuevos desde tu carpeta de Google Drive.`;
+            showNotification(label, 'success');
+          } else if (!silent) {
+            const extra = importedFromCatalog > 0 ? ` (${importedFromCatalog} descargados)` : '';
+            showNotification(`Biblioteca y carpeta de Google Drive sincronizadas${extra}.`, 'success');
+          }
+        } catch (err) {
+          if (err && err.status === 404) {
+            state.drive.folderId = '';
+            state.drive.stateFileId = '';
+            saveDriveSessionToStorage();
+          }
+          updateDriveUIStatus(hasValidDriveToken(), 'Error al sincronizar con Drive');
+          if (!silent) {
+            showNotification(err.message || 'No se pudo completar la sincronización con Google Drive.', 'error');
+          }
+        } finally {
+          state.drive.isSyncing = false;
+        }
+      }
+
+      function connectGoogleDriveFlow() {
+        const rawClientId = dom.googleClientIdInput.value.trim();
+        if (!rawClientId) {
+          showNotification('Pega primero tu ID de cliente de Google (OAuth Client ID).', 'error');
+          return;
+        }
+        if (!window.google || !window.google.accounts || !window.google.accounts.oauth2) {
+          showNotification('Aún se está cargando el servicio de Google. Intenta de nuevo en 2 segundos.', 'error');
+          return;
+        }
+
+        state.drive.clientId = rawClientId;
+        try {
+          localStorage.setItem(DRIVE_CLIENT_ID_KEY, rawClientId);
+        } catch (_err) {}
+
+        state.drive.tokenClient = window.google.accounts.oauth2.initTokenClient({
+          client_id: rawClientId,
+          scope: DRIVE_SCOPE,
+          callback: async (tokenResponse) => {
+            if (tokenResponse && tokenResponse.access_token) {
+              const expiresInSec = Number(tokenResponse.expires_in) || 3500;
+              state.drive.accessToken = tokenResponse.access_token;
+              state.drive.tokenExpiresAt = Date.now() + expiresInSec * 1000;
+              state.drive.scope = DRIVE_SCOPE;
+              state.drive.hasAuthorizedOnce = true;
+              saveDriveSessionToStorage();
+              updateDriveUIStatus(true, 'Conectado a Google Drive');
+              dom.driveModal.classList.add('hidden');
+              dom.driveModal.classList.remove('flex');
+              await syncWithGoogleDrive(false);
+            } else {
+              showNotification('No se recibió autorización de Google Drive.', 'error');
+            }
+          },
+        });
+
+        const promptMode = state.drive.hasAuthorizedOnce ? '' : 'consent';
+        state.drive.tokenClient.requestAccessToken({ prompt: promptMode });
+      }
+
+      // ==========================================
+      // PWA Y MEDIA SESSION
+      // ==========================================
+      function setupPWAManifestAndIcons() {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 512;
+          canvas.height = 512;
+          const ctx = canvas.getContext('2d');
+          if (ctx) {
+            ctx.fillStyle = '#0b0d10';
+            ctx.fillRect(0, 0, 512, 512);
+            ctx.strokeStyle = '#252b36';
+            ctx.lineWidth = 14;
+            ctx.beginPath();
+            ctx.arc(256, 256, 172, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.fillStyle = '#f59e0b';
+            ctx.beginPath();
+            ctx.arc(256, 256, 56, 0, Math.PI * 2);
+            ctx.fill();
+
+            const iconDataUrl = canvas.toDataURL('image/png');
+            const appleIconLink = document.getElementById('apple-touch-icon-link');
+            if (appleIconLink) appleIconLink.href = iconDataUrl;
+
+            const manifestObj = {
+              name: 'Mis Podcasts',
+              short_name: 'Mis Podcasts',
+              start_url: window.location.href,
+              display: 'standalone',
+              background_color: '#0b0d10',
+              theme_color: '#0b0d10',
+              icons: [{ src: iconDataUrl, sizes: '512x512', type: 'image/png', purpose: 'any maskable' }],
+            };
+            const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+            const manifestLink = document.getElementById('pwa-manifest-link');
+            if (manifestLink) manifestLink.href = URL.createObjectURL(manifestBlob);
+          }
+        } catch (_err) {}
+      }
+
+      function updateMediaSessionMetadata(episode) {
+        if (!('mediaSession' in navigator) || !episode) return;
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: episode.title,
+            artist: 'Mis Podcasts',
+            album: episode.format || 'Podcast',
+          });
+          navigator.mediaSession.setActionHandler('play', async () => {
+            await dom.audioEngine.play();
+          });
+          navigator.mediaSession.setActionHandler('pause', () => {
+            dom.audioEngine.pause();
+          });
+          navigator.mediaSession.setActionHandler('seekbackward', () => {
+            dom.audioEngine.currentTime = Math.max(0, (dom.audioEngine.currentTime || 0) - SKIP_SECONDS);
+            recordCurrentEpisodeProgress(true, false);
+          });
+          navigator.mediaSession.setActionHandler('seekforward', () => {
+            const maxDur = Number.isFinite(dom.audioEngine.duration) ? dom.audioEngine.duration : Infinity;
+            dom.audioEngine.currentTime = Math.min(maxDur, (dom.audioEngine.currentTime || 0) + SKIP_SECONDS);
+            recordCurrentEpisodeProgress(true, false);
+          });
+        } catch (_err) {}
+      }
+
+      function probeAudioDuration(audioBlob) {
+        return new Promise((resolve) => {
+          const tempAudio = document.createElement('audio');
+          const url = URL.createObjectURL(audioBlob);
+          tempAudio.preload = 'metadata';
+
+          const cleanup = () => {
+            tempAudio.removeEventListener('loadedmetadata', onLoaded);
+            tempAudio.removeEventListener('error', onError);
+            URL.revokeObjectURL(url);
+          };
+          const onLoaded = () => {
+            const dur = Number.isFinite(tempAudio.duration) ? tempAudio.duration : 0;
+            cleanup();
+            resolve(dur);
+          };
+          const onError = () => {
+            cleanup();
+            resolve(0);
+          };
+          tempAudio.addEventListener('loadedmetadata', onLoaded);
+          tempAudio.addEventListener('error', onError);
+          tempAudio.src = url;
+        });
+      }
+
+      // ==========================================
+      // FORMULARIO DE SUBIDA (INDIVIDUAL Y EN LOTE)
+      // ==========================================
+      function updateUploadCoverPreview() {
+        const titleHint = dom.episodeTitleInput.value.trim() || 'Nuevo episodio';
+        const previewBlob = state.pendingUploadCoverBlob || state.defaultCoverBlob || null;
+        renderCoverIntoContainer(dom.uploadCoverPreview, previewBlob, titleHint);
+
+        if (state.pendingUploadCoverBlob) {
+          dom.uploadCoverLabel.textContent = state.pendingUploadCoverName || 'Portada individual seleccionada';
+          dom.uploadCoverHint.textContent = 'Se usará esta imagen solo para los audios que guardes ahora.';
+          dom.clearUploadCoverBtn.classList.remove('hidden');
+        } else if (state.defaultCoverBlob instanceof Blob) {
+          dom.uploadCoverLabel.textContent = 'Usando tu Portada general';
+          dom.uploadCoverHint.textContent = 'No hace falta subir portada: se aplicará tu Portada general automáticamente.';
+          dom.clearUploadCoverBtn.classList.add('hidden');
+        } else {
+          dom.uploadCoverLabel.textContent = 'Portada predeterminada del sistema';
+          dom.uploadCoverHint.textContent = 'Puedes configurar una Portada general desde la biblioteca para no repetir este paso.';
+          dom.clearUploadCoverBtn.classList.add('hidden');
+        }
+      }
+
+      function resetUploadForm() {
+        dom.uploadForm.reset();
+        state.pendingUploadCoverBlob = null;
+        state.pendingUploadCoverName = '';
+        dom.selectedAudioSummary.textContent = 'Puedes elegir uno o varios archivos a la vez (los duplicados se omiten automáticamente).';
+        dom.episodeTitleWrapper.classList.remove('hidden');
+        dom.saveEpisodeBtn.textContent = 'Guardar episodio';
+        updateUploadCoverPreview();
+      }
+
+      function setAudioExtraOptionsOpen(isOpen) {
+        dom.audioExtraOptions.classList.toggle('hidden', !isOpen);
+        dom.toggleAudioOptionsBtn.textContent = isOpen
+          ? 'Ocultar volumen y velocidad'
+          : 'Volumen y velocidad';
+      }
+
+      function switchView(viewName) {
+        state.activeView = viewName === 'player' ? 'player' : 'library';
+        const isPlayer = state.activeView === 'player';
+
+        if (isPlayer) {
+          window.scrollTo(0, 0);
+        } else {
+          setAudioExtraOptionsOpen(false);
+          recordCurrentEpisodeProgress(true, false);
+        }
+
+        document.documentElement.classList.toggle('player-locked', isPlayer);
+        document.body.classList.toggle('player-locked', isPlayer);
+        if (dom.appRoot) {
+          dom.appRoot.classList.toggle('player-locked', isPlayer);
+        }
+
+        dom.libraryView.classList.toggle('hidden', isPlayer);
+        dom.playerView.classList.toggle('hidden', !isPlayer);
+        dom.playerView.classList.toggle('flex', isPlayer);
+
+        dom.navLibraryBtn.className = !isPlayer
+          ? 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer text-center'
+          : 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-transparent hover:bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkSecondary hover:text-inkPrimary transition cursor-pointer text-center';
+
+        dom.navPlayerBtn.className = isPlayer
+          ? 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer text-center'
+          : 'flex-1 sm:flex-none px-3.5 py-1.5 rounded-lg bg-transparent hover:bg-surfaceElev border border-borderSubtle text-xs font-medium text-inkSecondary hover:text-inkPrimary transition cursor-pointer text-center';
+
+        if (!isPlayer) {
+          renderEpisodesLibrary();
+        }
+        renderPlayerUI();
+      }
+
+      function openUploadModal() {
+        updateUploadCoverPreview();
+        dom.uploadModal.classList.remove('hidden');
+        dom.uploadModal.classList.add('flex');
+      }
+
+      function closeUploadModal() {
+        dom.uploadModal.classList.add('hidden');
+        dom.uploadModal.classList.remove('flex');
+      }
+
+      function updateFilterButtonsUI() {
+        if (!dom.libraryFilters) return;
+        const counts = {
+          all: state.episodes.length,
+          pending: 0,
+          completed: 0,
+        };
+        state.episodes.forEach((ep) => {
+          const info = getEpisodeListenState(ep);
+          counts[info.status] += 1;
+        });
+
+        const labels = {
+          all: `Todos (${counts.all})`,
+          pending: `Por escuchar (${counts.pending})`,
+          completed: `Escuchados (${counts.completed})`,
+        };
+
+        dom.libraryFilters.querySelectorAll('button[data-filter]').forEach((btn) => {
+          const key = btn.getAttribute('data-filter');
+          const isActive = key === state.libraryFilter;
+          btn.textContent = labels[key] || btn.textContent;
+          btn.className = isActive
+            ? 'px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-amber-400/15 border-amber-400/50 text-amber-300'
+            : 'px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer bg-canvas border-borderSubtle text-inkSecondary hover:text-inkPrimary';
+        });
+      }
+
+      // ==========================================
+      // RENDERIZADO DE BIBLIOTECA Y REPRODUCTOR
+      // ==========================================
+      function renderEpisodesLibrary() {
+        dom.episodesList.innerHTML = '';
+        const totalCount = state.episodes.length;
+        dom.episodeCountBadge.textContent = totalCount === 1 ? '1 episodio' : `${totalCount} episodios`;
+        updateDefaultCoverBadgeUI();
+        updateFilterButtonsUI();
+
+        if (totalCount === 0) {
+          const emptyCard = document.createElement('div');
+          emptyCard.className = 'flex-1 flex flex-col items-center justify-center text-center py-12 px-4 border border-dashed border-borderSubtle rounded-2xl bg-canvas/50';
+          emptyCard.innerHTML = `
+            <div class="w-12 h-12 rounded-2xl bg-surfaceElev border border-borderSubtle flex items-center justify-center mb-3" aria-hidden="true">
+              <span class="w-3 h-3 rounded-full bg-inkMuted"></span>
+            </div>
+            <p class="text-sm font-medium text-inkPrimary">Tu biblioteca está vacía</p>
+            <p class="text-xs text-inkSecondary mt-1 max-w-sm">
+              Pulsa "+ Subir" arriba a la derecha para importar uno o varios podcasts a la vez, o conecta tu Google Drive.
+            </p>
+          `;
+          dom.episodesList.appendChild(emptyCard);
+          return;
+        }
+
+        const filteredEpisodes = state.episodes.filter((ep) => {
+          if (state.libraryFilter === 'all') return true;
+          return getEpisodeListenState(ep).status === state.libraryFilter;
+        });
+
+        if (filteredEpisodes.length === 0) {
+          const noMatchCard = document.createElement('div');
+          noMatchCard.className = 'flex-1 flex flex-col items-center justify-center text-center py-10 px-4 border border-dashed border-borderSubtle rounded-2xl bg-canvas/50 space-y-3';
+          noMatchCard.innerHTML = `
+            <p class="text-sm font-medium text-inkPrimary">No hay episodios en esta categoría</p>
+            <p class="text-xs text-inkSecondary">Prueba cambiando el filtro para ver tus demás episodios.</p>
+          `;
+          const resetFilterBtn = document.createElement('button');
+          resetFilterBtn.type = 'button';
+          resetFilterBtn.className = 'px-3.5 py-1.5 rounded-xl bg-surfaceElev hover:bg-borderSubtle border border-borderSubtle text-xs font-medium text-inkPrimary transition cursor-pointer';
+          resetFilterBtn.textContent = 'Ver todos';
+          resetFilterBtn.addEventListener('click', () => {
+            state.libraryFilter = 'all';
+            renderEpisodesLibrary();
+          });
+          noMatchCard.appendChild(resetFilterBtn);
+          dom.episodesList.appendChild(noMatchCard);
+          return;
+        }
+
+        filteredEpisodes.forEach((episode) => {
+          const isCurrent = episode.id === state.currentEpisodeId;
+          const isPlayingThis = isCurrent && state.isPlaying;
+          const listenInfo = getEpisodeListenState(episode);
+
+          const row = document.createElement('article');
+          if (isCurrent) {
+            row.className = 'group rounded-2xl border border-amber-400/60 bg-surfaceElev p-3.5 sm:p-4 transition';
+          } else if (listenInfo.status === 'completed') {
+            row.className = 'group rounded-2xl border border-borderSubtle/70 bg-canvas/60 hover:bg-surfaceElev/70 p-3.5 sm:p-4 transition opacity-85 hover:opacity-100';
+          } else {
+            row.className = 'group rounded-2xl border border-borderSubtle bg-canvas/80 hover:bg-surfaceElev/80 p-3.5 sm:p-4 transition';
+          }
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4';
+
+          const infoGroup = document.createElement('div');
+          infoGroup.className = 'flex items-start sm:items-center gap-3.5 min-w-0 flex-1';
+
+          const coverThumb = document.createElement('div');
+          coverThumb.className = 'w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden shrink-0 border border-borderSubtle bg-surfaceElev';
+          renderCoverIntoContainer(coverThumb, getEffectiveCoverBlob(episode), episode.title);
+
+          const textCol = document.createElement('div');
+          textCol.className = 'min-w-0 flex-1';
+
+          const titleEl = document.createElement('h3');
+          titleEl.className = listenInfo.status === 'completed'
+            ? 'text-sm sm:text-base font-semibold text-inkSecondary leading-snug line-clamp-2'
+            : 'text-sm sm:text-base font-semibold text-inkPrimary leading-snug line-clamp-2';
+          titleEl.textContent = episode.title;
+          textCol.appendChild(titleEl);
+
+          const metaRow = document.createElement('div');
+          metaRow.className = 'flex flex-wrap items-center gap-1.5 mt-1.5';
+
+          if (isCurrent) {
+            const activeBadge = document.createElement('span');
+            activeBadge.className = 'shrink-0 text-[10px] font-semibold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/30';
+            activeBadge.textContent = state.isPlaying ? 'Sonando' : 'En pausa';
+            metaRow.appendChild(activeBadge);
+          }
+
+          const statusBadge = document.createElement('span');
+          if (listenInfo.status === 'completed') {
+            statusBadge.className = 'shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30';
+            statusBadge.textContent = '✓ Escuchado';
+          } else if (listenInfo.inProgress) {
+            statusBadge.className = 'shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+            statusBadge.textContent = listenInfo.remaining > 0
+              ? `Por escuchar · Faltan ${formatDuration(listenInfo.remaining)}`
+              : `Por escuchar · En ${formatDuration(listenInfo.progress)}`;
+          } else {
+            statusBadge.className = 'shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full bg-surfaceElev text-inkSecondary border border-borderSubtle';
+            statusBadge.textContent = 'Por escuchar';
+          }
+          metaRow.appendChild(statusBadge);
+
+          if (episode.driveAudioFileId) {
+            const cloudBadge = document.createElement('span');
+            cloudBadge.className = 'shrink-0 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300/90 border border-emerald-500/25';
+            cloudBadge.textContent = 'Drive';
+            metaRow.appendChild(cloudBadge);
+          }
+
+          const metaEl = document.createElement('p');
+          metaEl.className = 'text-xs text-inkSecondary truncate';
+          const durationText = episode.duration > 0 ? formatDuration(episode.duration) : 'Duración pendiente';
+          metaEl.textContent = `${episode.format || 'AUDIO'} · ${durationText} · ${formatBytes(episode.size || 0)}`;
+          metaRow.appendChild(metaEl);
+
+          textCol.appendChild(metaRow);
+
+          if (listenInfo.inProgress) {
+            const barWrap = document.createElement('div');
+            barWrap.className = 'mt-2 flex items-center gap-2';
+            barWrap.innerHTML = `
+              <div class="flex-1 h-1.5 rounded-full bg-borderSubtle overflow-hidden">
+                <div class="h-full rounded-full bg-amber-400 transition-all" style="width: ${listenInfo.percent}%"></div>
+              </div>
+              <span class="text-[10px] tabular-nums text-amber-300/90 font-medium shrink-0">${listenInfo.percent}%</span>
+            `;
+            textCol.appendChild(barWrap);
+          }
+
+          infoGroup.append(coverThumb, textCol);
+
+          const actionsGroup = document.createElement('div');
+          actionsGroup.className = 'flex items-center justify-end gap-2 shrink-0 relative pt-2.5 border-t border-borderSubtle/60 sm:pt-0 sm:border-t-0';
+
+          const playBtn = document.createElement('button');
+          playBtn.type = 'button';
+          playBtn.className = isPlayingThis
+            ? 'flex-1 sm:flex-none px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-canvas text-xs font-semibold transition cursor-pointer text-center'
+            : 'flex-1 sm:flex-none px-4 py-2 rounded-xl bg-inkPrimary hover:bg-white text-canvas text-xs font-semibold transition cursor-pointer text-center';
+          if (isPlayingThis) {
+            playBtn.textContent = 'Pausar';
+          } else if (listenInfo.inProgress) {
+            playBtn.textContent = 'Continuar';
+          } else if (listenInfo.status === 'completed') {
+            playBtn.textContent = 'Escuchar otra vez';
+          } else {
+            playBtn.textContent = 'Reproducir';
+          }
+          playBtn.addEventListener('click', () => handleEpisodePlayToggle(episode.id, true));
+
+          const moreBtn = document.createElement('button');
+          moreBtn.type = 'button';
+          moreBtn.setAttribute('aria-label', 'Opciones del episodio');
+          moreBtn.className = 'px-3 py-2 rounded-xl bg-surface hover:bg-borderSubtle border border-borderSubtle text-xs font-medium text-inkSecondary hover:text-inkPrimary transition cursor-pointer';
+          moreBtn.textContent = 'Opciones';
+
+          const dropdownMenu = document.createElement('div');
+          dropdownMenu.className = 'hidden absolute right-0 top-full mt-1.5 w-52 rounded-xl bg-surfaceElev border border-borderSubtle shadow-xl py-1.5 z-20';
+          dropdownMenu.setAttribute('data-episode-menu', 'true');
+
+          const toggleCompleteBtn = document.createElement('button');
+          toggleCompleteBtn.type = 'button';
+          toggleCompleteBtn.className = 'w-full text-left px-3.5 py-2 text-xs text-inkPrimary hover:bg-white/5 transition cursor-pointer';
+          toggleCompleteBtn.textContent = listenInfo.status === 'completed'
+            ? 'Marcar como por escuchar'
+            : 'Marcar como escuchado';
+          toggleCompleteBtn.addEventListener('click', () => {
+            dropdownMenu.classList.add('hidden');
+            toggleEpisodeCompletedManual(episode.id);
+          });
+
+          const coverBtn = document.createElement('button');
+          coverBtn.type = 'button';
+          coverBtn.className = 'w-full text-left px-3.5 py-2 text-xs text-inkPrimary hover:bg-white/5 transition cursor-pointer';
+          coverBtn.textContent = episode.coverBlob ? 'Cambiar portada individual' : 'Poner portada individual';
+          coverBtn.addEventListener('click', () => {
+            dropdownMenu.classList.add('hidden');
+            openEpisodeCoverModal(episode.id);
+          });
+
+          const deleteBtn = document.createElement('button');
+          deleteBtn.type = 'button';
+          deleteBtn.className = 'w-full text-left px-3.5 py-2 text-xs text-red-300 hover:bg-red-500/10 transition cursor-pointer';
+          deleteBtn.textContent = 'Eliminar episodio';
+          deleteBtn.addEventListener('click', () => {
+            dropdownMenu.classList.add('hidden');
+            handleDeleteEpisode(episode.id);
+          });
+
+          moreBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isHidden = dropdownMenu.classList.contains('hidden');
+            document.querySelectorAll('[data-episode-menu]').forEach((el) => el.classList.add('hidden'));
+            if (isHidden) {
+              dropdownMenu.classList.remove('hidden');
+            }
+          });
+
+          dropdownMenu.append(toggleCompleteBtn, coverBtn, deleteBtn);
+          actionsGroup.append(playBtn, moreBtn, dropdownMenu);
+          wrapper.append(infoGroup, actionsGroup);
+          row.appendChild(wrapper);
+          dom.episodesList.appendChild(row);
+        });
+      }
+
+      function renderPlayerUI() {
+        const currentEpisode = state.episodes.find((ep) => ep.id === state.currentEpisodeId) || null;
+        const defaultCoverKey = state.defaultCoverBlob
+          ? `def_${state.defaultCoverName}_${state.defaultCoverBlob.size}`
+          : 'nodef';
+
+        if (!currentEpisode) {
+          const emptyKey = `EMPTY_${defaultCoverKey}`;
+          if (state.lastPlayerCoverKey !== emptyKey) {
+            renderCoverIntoContainer(dom.playerCoverContainer, state.defaultCoverBlob || null, 'EP');
+            state.lastPlayerCoverKey = emptyKey;
+          }
+          state.lastMiniCoverKey = '';
+          dom.playerStatusLabel.textContent = 'Sin reproducción activa';
+          dom.playerEpisodeTitle.textContent = 'Selecciona un episodio en la biblioteca';
+          dom.playerEpisodeMeta.textContent = 'Abre tu biblioteca o sube un nuevo archivo de audio';
+
+          dom.playPauseBtn.disabled = true;
+          dom.playPauseBtn.textContent = 'Reproducir';
+          dom.skipBackBtn.disabled = true;
+          dom.skipForwardBtn.disabled = true;
+          dom.seekSlider.disabled = true;
+          dom.seekSlider.value = 0;
+          dom.currentTimeLabel.textContent = '00:00';
+          dom.durationTimeLabel.textContent = '00:00';
+
+          dom.miniPlayerBar.classList.add('hidden');
+          return;
+        }
+
+        const effectiveCover = getEffectiveCoverBlob(currentEpisode);
+        const coverKey = `${currentEpisode.id}_${currentEpisode.coverName || 'inherit'}_${currentEpisode.coverBlob ? currentEpisode.coverBlob.size : 0}_${defaultCoverKey}`;
+        if (state.lastPlayerCoverKey !== coverKey) {
+          renderCoverIntoContainer(dom.playerCoverContainer, effectiveCover, currentEpisode.title);
+          state.lastPlayerCoverKey = coverKey;
+        }
+
+        dom.playerStatusLabel.textContent = state.isPlaying ? 'Reproduciendo ahora' : 'En pausa';
+        dom.playerEpisodeTitle.textContent = currentEpisode.title;
+        dom.playerEpisodeMeta.textContent = `${currentEpisode.format || 'AUDIO'} · ${formatBytes(currentEpisode.size || 0)}`;
+
+        dom.playPauseBtn.disabled = false;
+        dom.playPauseBtn.textContent = state.isPlaying ? 'Pausar' : 'Reproducir';
+        dom.skipBackBtn.disabled = false;
+        dom.skipForwardBtn.disabled = false;
+        dom.seekSlider.disabled = false;
+
+        const duration = Number.isFinite(dom.audioEngine.duration) && dom.audioEngine.duration > 0
+          ? dom.audioEngine.duration
+          : (currentEpisode.duration || 0);
+
+        const currentTime = Number.isFinite(dom.audioEngine.currentTime) ? dom.audioEngine.currentTime : 0;
+
+        dom.seekSlider.max = duration > 0 ? duration : 100;
+        if (!dom.seekSlider.matches(':active')) {
+          dom.seekSlider.value = Math.min(currentTime, duration > 0 ? duration : 100);
+        }
+        dom.currentTimeLabel.textContent = formatDuration(currentTime);
+        dom.durationTimeLabel.textContent = formatDuration(duration);
+
+        if (state.activeView === 'library') {
+          dom.miniPlayerBar.classList.remove('hidden');
+          if (state.lastMiniCoverKey !== coverKey) {
+            renderCoverIntoContainer(dom.miniCoverContainer, effectiveCover, currentEpisode.title);
+            state.lastMiniCoverKey = coverKey;
+          }
+          dom.miniEpisodeTitle.textContent = currentEpisode.title;
+          dom.miniTimeLabel.textContent = `${formatDuration(currentTime)} / ${formatDuration(duration)} · Abrir reproductor`;
+          dom.miniPlayPauseBtn.textContent = state.isPlaying ? 'Pausar' : 'Reproducir';
+        } else {
+          dom.miniPlayerBar.classList.add('hidden');
+        }
+      }
+
+      async function loadAndPlayEpisode(episodeId, autoPlay = true, explicitResumeTime = null) {
+        const episode = state.episodes.find((ep) => ep.id === episodeId);
+        if (!episode || !(episode.audioBlob instanceof Blob)) {
+          showNotification('No se encontró el archivo de audio para este episodio.', 'error');
+          return;
+        }
+
+        try {
+          if (state.currentEpisodeId && state.currentEpisodeId !== episode.id) {
+            recordCurrentEpisodeProgress(true, false);
+          }
+
+          const listenInfo = getEpisodeListenState(episode);
+          let resumeTime = 0;
+          if (typeof explicitResumeTime === 'number' && explicitResumeTime >= 0) {
+            resumeTime = explicitResumeTime;
+          } else if (listenInfo.inProgress) {
+            resumeTime = listenInfo.progress;
+          } else {
+            resumeTime = 0;
+            if (listenInfo.status === 'completed' && autoPlay) {
+              episode.completed = false;
+              episode.progress = 0;
+              if (state.db) putRecordInDB(state.db, episode).catch(() => {});
+            }
+          }
+
+          if (state.currentEpisodeId !== episode.id || !dom.audioEngine.src) {
+            const previousSrc = dom.audioEngine.src;
+            dom.audioEngine.pause();
+            if (previousSrc && previousSrc.startsWith('blob:')) {
+              revokeTrackedObjectUrl(previousSrc);
+            }
+
+            const newUrl = createTrackedObjectUrl(episode.audioBlob);
+            state.currentEpisodeId = episode.id;
+            state.settings.lastEpisodeId = episode.id;
+            state.lastPlayerCoverKey = '';
+            state.lastMiniCoverKey = '';
+            dom.audioEngine.src = newUrl;
+            dom.audioEngine.playbackRate = parseFloat(dom.speedSelect.value) || 1;
+            dom.audioEngine.load();
+
+            if (resumeTime > 0) {
+              dom.audioEngine.addEventListener(
+                'loadedmetadata',
+                () => {
+                  if (resumeTime < (dom.audioEngine.duration || Infinity)) {
+                    dom.audioEngine.currentTime = resumeTime;
+                  }
+                  renderPlayerUI();
+                },
+                { once: true }
+              );
+            }
+          }
+
+          if (autoPlay) {
+            await dom.audioEngine.play();
+            state.isPlaying = true;
+          } else {
+            state.isPlaying = false;
+          }
+
+          persistSettingsDebounced(true);
+          updateMediaSessionMetadata(episode);
+          renderPlayerUI();
+          renderEpisodesLibrary();
+        } catch (err) {
+          state.isPlaying = false;
+          renderPlayerUI();
+          renderEpisodesLibrary();
+          showNotification(`No se pudo reproducir el archivo: ${err.message || 'error de audio'}.`, 'error');
+        }
+      }
+
+      async function handleEpisodePlayToggle(episodeId, openPlayerView = false) {
+        if (openPlayerView) {
+          switchView('player');
+        }
+        if (state.currentEpisodeId === episodeId) {
+          if (dom.audioEngine.paused) {
+            try {
+              const episode = state.episodes.find((ep) => ep.id === episodeId);
+              if (episode && getEpisodeListenState(episode).status === 'completed') {
+                dom.audioEngine.currentTime = 0;
+                episode.completed = false;
+                episode.progress = 0;
+              }
+              await dom.audioEngine.play();
+              state.isPlaying = true;
+            } catch (err) {
+              showNotification(`No se pudo reanudar la reproducción: ${err.message || 'error'}.`, 'error');
+            }
+          } else {
+            dom.audioEngine.pause();
+            state.isPlaying = false;
+          }
+          renderPlayerUI();
+          renderEpisodesLibrary();
+        } else {
+          await loadAndPlayEpisode(episodeId, true);
+        }
+      }
+
+      async function handleDeleteEpisode(episodeId) {
+        const target = state.episodes.find((ep) => ep.id === episodeId);
+        if (!target || !state.db) return;
+
+        try {
+          await deleteRecordFromDB(state.db, episodeId);
+
+          if (hasValidDriveToken()) {
+            if (target.driveAudioFileId) await deleteDriveFileById(target.driveAudioFileId);
+            if (target.driveCoverFileId) await deleteDriveFileById(target.driveCoverFileId);
+          }
+
+          if (state.currentEpisodeId === episodeId) {
+            const currentSrc = dom.audioEngine.src;
+            dom.audioEngine.pause();
+            dom.audioEngine.removeAttribute('src');
+            dom.audioEngine.load();
+            if (currentSrc && currentSrc.startsWith('blob:')) {
+              revokeTrackedObjectUrl(currentSrc);
+            }
+            state.currentEpisodeId = null;
+            state.isPlaying = false;
+            state.lastPlayerCoverKey = '';
+            state.lastMiniCoverKey = '';
+            state.settings.lastEpisodeId = null;
+            state.settings.lastPosition = 0;
+          }
+
+          state.episodes = state.episodes.filter((ep) => ep.id !== episodeId);
+          persistSettingsDebounced(true);
+          renderEpisodesLibrary();
+          renderPlayerUI();
+          await refreshStorageQuotaBadge();
+          showNotification(`Episodio "${target.title}" eliminado.`, 'info');
+        } catch (err) {
+          showNotification(err.message || 'No se pudo eliminar el episodio.', 'error');
+        }
+      }
+
+      // ==========================================
+      // MODAL DE PORTADA (GENERAL E INDIVIDUAL)
+      // ==========================================
+      function openDefaultCoverModal() {
+        state.modalCoverMode = 'default';
+        state.modalTargetEpisodeId = null;
+        state.modalPendingCoverBlob = null;
+        state.modalPendingCoverName = '';
+        state.modalRemoveCoverRequested = false;
+
+        dom.coverModalKicker.textContent = 'Portada para todos tus episodios';
+        dom.coverModalTitle.textContent = 'Portada general del podcast';
+        dom.coverModalEpisodeName.textContent = 'Súbela una sola vez y se aplicará automáticamente a todos los episodios que no tengan portada individual.';
+        dom.modalCoverFileInput.value = '';
+        dom.saveModalCoverBtn.disabled = true;
+        dom.removeExistingCoverBtn.disabled = !(state.defaultCoverBlob instanceof Blob);
+
+        renderCoverIntoContainer(dom.modalCoverPreview, state.defaultCoverBlob || null, 'MP');
+        dom.modalCoverStatus.textContent = state.defaultCoverBlob instanceof Blob
+          ? `Portada general activa: ${state.defaultCoverName || 'imagen guardada'}`
+          : 'Aún no has configurado una portada general.';
+
+        dom.coverModal.classList.remove('hidden');
+        dom.coverModal.classList.add('flex');
+      }
+
+      function openEpisodeCoverModal(episodeId) {
+        const episode = state.episodes.find((ep) => ep.id === episodeId);
+        if (!episode) return;
+
+        state.modalCoverMode = 'episode';
+        state.modalTargetEpisodeId = episode.id;
+        state.modalPendingCoverBlob = null;
+        state.modalPendingCoverName = '';
+        state.modalRemoveCoverRequested = false;
+
+        dom.coverModalKicker.textContent = 'Portada individual';
+        dom.coverModalTitle.textContent = 'Actualizar portada del episodio';
+        dom.coverModalEpisodeName.textContent = episode.title;
+        dom.modalCoverFileInput.value = '';
+        dom.saveModalCoverBtn.disabled = true;
+        dom.removeExistingCoverBtn.disabled = !(episode.coverBlob instanceof Blob);
+
+        renderCoverIntoContainer(dom.modalCoverPreview, getEffectiveCoverBlob(episode), episode.title);
+        if (episode.coverBlob instanceof Blob) {
+          dom.modalCoverStatus.textContent = 'Este episodio tiene una portada individual.';
+        } else if (state.defaultCoverBlob instanceof Blob) {
+          dom.modalCoverStatus.textContent = 'Usa automáticamente tu Portada general.';
+        } else {
+          dom.modalCoverStatus.textContent = 'Usa el gráfico predeterminado del sistema.';
+        }
+
+        dom.coverModal.classList.remove('hidden');
+        dom.coverModal.classList.add('flex');
+      }
+
+      function closeCoverModal() {
+        dom.coverModal.classList.add('hidden');
+        dom.coverModal.classList.remove('flex');
+        state.modalCoverMode = 'episode';
+        state.modalTargetEpisodeId = null;
+        state.modalPendingCoverBlob = null;
+        state.modalPendingCoverName = '';
+        state.modalRemoveCoverRequested = false;
+        dom.modalCoverFileInput.value = '';
+      }
+
+      async function applyModalCoverChanges() {
+        if (!state.db) return;
+
+        // Caso 1: Portada General del Podcast
+        if (state.modalCoverMode === 'default') {
+          try {
+            dom.saveModalCoverBtn.disabled = true;
+
+            if (state.modalRemoveCoverRequested) {
+              const oldDriveId = state.defaultCoverDriveFileId;
+              state.defaultCoverBlob = null;
+              state.defaultCoverName = '';
+              state.defaultCoverDriveFileId = null;
+              await saveDefaultCoverStateToDB();
+
+              if (hasValidDriveToken()) {
+                try {
+                  if (oldDriveId) await deleteDriveFileById(oldDriveId);
+                  await uploadDriveCatalogState();
+                } catch (_err) {}
+              }
+            } else if (state.modalPendingCoverBlob instanceof Blob) {
+              const oldDriveId = state.defaultCoverDriveFileId;
+              state.defaultCoverBlob = state.modalPendingCoverBlob;
+              state.defaultCoverName = state.modalPendingCoverName || 'portada-general.jpg';
+              state.defaultCoverDriveFileId = null;
+              await saveDefaultCoverStateToDB();
+
+              if (hasValidDriveToken()) {
+                try {
+                  if (oldDriveId) await deleteDriveFileById(oldDriveId);
+                  state.defaultCoverDriveFileId = await uploadFileToDrive(
+                    `default_podcast_cover_${state.defaultCoverName}`,
+                    state.defaultCoverBlob,
+                    getSafeMimeType(state.defaultCoverName, state.defaultCoverBlob.type, 'image/jpeg'),
+                    null,
+                    'subir portada general'
+                  );
+                  await saveDefaultCoverStateToDB();
+                  await uploadDriveCatalogState();
+                } catch (driveErr) {
+                  showNotification(`Portada general guardada localmente, pero falló en Drive: ${driveErr.message}`, 'error');
+                }
+              }
+            } else {
+              closeCoverModal();
+              return;
+            }
+
+            state.lastPlayerCoverKey = '';
+            state.lastMiniCoverKey = '';
+            updateDefaultCoverBadgeUI();
+            updateUploadCoverPreview();
+            renderEpisodesLibrary();
+            renderPlayerUI();
+            await refreshStorageQuotaBadge();
+
+            const msg = state.modalRemoveCoverRequested
+              ? 'Portada general quitada.'
+              : 'Portada general guardada y aplicada a tus episodios.';
+            closeCoverModal();
+            showNotification(msg, 'success');
+          } catch (err) {
+            dom.saveModalCoverBtn.disabled = false;
+            showNotification(err.message || 'No se pudo guardar la portada general.', 'error');
+          }
+          return;
+        }
+
+        // Caso 2: Portada individual de un episodio
+        if (!state.modalTargetEpisodeId) return;
+        const index = state.episodes.findIndex((ep) => ep.id === state.modalTargetEpisodeId);
+        if (index === -1) return;
+
+        const episode = state.episodes[index];
+        const updatedEpisode = { ...episode };
+
+        try {
+          dom.saveModalCoverBtn.disabled = true;
+
+          if (state.modalRemoveCoverRequested) {
+            const oldCoverId = updatedEpisode.driveCoverFileId;
+            updatedEpisode.coverBlob = null;
+            updatedEpisode.coverName = '';
+            updatedEpisode.driveCoverFileId = null;
+
+            await putRecordInDB(state.db, updatedEpisode);
+            state.episodes[index] = updatedEpisode;
+
+            if (hasValidDriveToken()) {
+              try {
+                if (oldCoverId) await deleteDriveFileById(oldCoverId);
+                await uploadDriveCatalogState();
+              } catch (_driveErr) {}
+            }
+          } else if (state.modalPendingCoverBlob instanceof Blob) {
+            const oldCoverId = updatedEpisode.driveCoverFileId;
+            updatedEpisode.coverBlob = state.modalPendingCoverBlob;
+            updatedEpisode.coverName = state.modalPendingCoverName;
+            updatedEpisode.driveCoverFileId = null;
+
+            await putRecordInDB(state.db, updatedEpisode);
+            state.episodes[index] = updatedEpisode;
+
+            if (hasValidDriveToken()) {
+              try {
+                if (oldCoverId) await deleteDriveFileById(oldCoverId);
+                updatedEpisode.driveCoverFileId = await uploadFileToDrive(
+                  `${updatedEpisode.id}_cover_${updatedEpisode.coverName || 'cover.jpg'}`,
+                  updatedEpisode.coverBlob,
+                  getSafeMimeType(updatedEpisode.coverName, updatedEpisode.coverBlob.type, 'image/jpeg'),
+                  null,
+                  'subir nueva portada'
+                );
+                await putRecordInDB(state.db, updatedEpisode);
+                state.episodes[index] = updatedEpisode;
+                await uploadDriveCatalogState();
+              } catch (driveErr) {
+                showNotification(`Portada guardada en tu dispositivo, pero no se subió a Drive: ${driveErr.message}`, 'error');
+              }
+            }
+          } else {
+            closeCoverModal();
+            return;
+          }
+
+          state.lastPlayerCoverKey = '';
+          state.lastMiniCoverKey = '';
+          renderEpisodesLibrary();
+          if (state.currentEpisodeId === updatedEpisode.id) {
+            renderPlayerUI();
+          }
+          await refreshStorageQuotaBadge();
+
+          const actionMsg = state.modalRemoveCoverRequested
+            ? `Portada individual quitada de "${updatedEpisode.title}".`
+            : `Portada actualizada en "${updatedEpisode.title}".`;
+          closeCoverModal();
+          showNotification(actionMsg, 'success');
+        } catch (err) {
+          dom.saveModalCoverBtn.disabled = false;
+          showNotification(err.message || 'No se pudo actualizar la portada.', 'error');
+        }
+      }
+
+      function applySavedSettingsToPlayer() {
+        const vol = Number.isFinite(state.settings.volume) ? state.settings.volume : 0.9;
+        const muted = Boolean(state.settings.muted);
+        const rate = Number.isFinite(state.settings.playbackRate) ? state.settings.playbackRate : 1;
+
+        dom.volumeSlider.value = String(vol);
+        dom.audioEngine.volume = vol;
+        dom.audioEngine.muted = muted;
+        dom.muteBtn.textContent = muted || vol === 0 ? 'Activar' : 'Silenciar';
+        dom.speedSelect.value = String(rate);
+        dom.audioEngine.playbackRate = rate;
+      }
+
+      function bindEvents() {
+        on(dom.closeNotificationBtn, 'click', hideNotification);
+
+        // Portada general
+        on(dom.openDefaultCoverBtn, 'click', openDefaultCoverModal);
+
+        // Filtros rápidos de estado en biblioteca
+        on(dom.libraryFilters, 'click', (event) => {
+          const btn = event.target.closest('button[data-filter]');
+          if (!btn) return;
+          state.libraryFilter = btn.getAttribute('data-filter') || 'all';
+          renderEpisodesLibrary();
+        });
+
+        // Modal de Google Drive
+        on(dom.openDriveModalBtn, 'click', () => {
+          dom.currentOriginDisplay.textContent = window.location.origin;
+          updateDriveUIStatus(hasValidDriveToken());
+          dom.driveModal.classList.remove('hidden');
+          dom.driveModal.classList.add('flex');
+        });
+        on(dom.closeDriveModalBtn, 'click', () => {
+          dom.driveModal.classList.add('hidden');
+          dom.driveModal.classList.remove('flex');
+        });
+        on(dom.driveModal, 'click', (event) => {
+          if (event.target === dom.driveModal) {
+            dom.driveModal.classList.add('hidden');
+            dom.driveModal.classList.remove('flex');
+          }
+        });
+        on(dom.connectGoogleDriveBtn, 'click', connectGoogleDriveFlow);
+        on(dom.manualSyncDriveBtn, 'click', () => syncWithGoogleDrive(false));
+        on(dom.syncDriveQuickBtn, 'click', () => syncWithGoogleDrive(false));
+        on(dom.disconnectGoogleDriveBtn, 'click', () => {
+          clearDriveTokenFromStorage(true);
+          updateDriveUIStatus(false, 'Desconectado de Google Drive');
+          showNotification('Sesión de Google Drive cerrada. Tus archivos locales siguen disponibles.', 'info');
+        });
+
+        // Navegación
+        on(dom.navLibraryBtn, 'click', () => switchView('library'));
+        on(dom.navPlayerBtn, 'click', () => switchView('player'));
+        on(dom.openUploadModalBtn, 'click', openUploadModal);
+        on(dom.closeUploadModalBtn, 'click', closeUploadModal);
+        on(dom.cancelUploadModalBtn, 'click', closeUploadModal);
+        on(dom.uploadModal, 'click', (event) => {
+          if (event.target === dom.uploadModal) closeUploadModal();
+        });
+
+        on(dom.toggleAudioOptionsBtn, 'click', (event) => {
+          event.stopPropagation();
+          const isCurrentlyHidden = dom.audioExtraOptions.classList.contains('hidden');
+          setAudioExtraOptionsOpen(isCurrentlyHidden);
+        });
+
+        on(dom.audioExtraOptions, 'click', (event) => {
+          event.stopPropagation();
+        });
+
+        on(dom.miniOpenPlayerBtn, 'click', () => switchView('player'));
+        on(dom.miniPlayPauseBtn, 'click', async () => {
+          if (state.currentEpisodeId) {
+            await handleEpisodePlayToggle(state.currentEpisodeId, false);
+          }
+        });
+
+        on(document, 'click', () => {
+          document.querySelectorAll('[data-episode-menu]').forEach((el) => el.classList.add('hidden'));
+          if (dom.audioExtraOptions && !dom.audioExtraOptions.classList.contains('hidden')) {
+            setAudioExtraOptionsOpen(false);
+          }
+        });
+
+        // Selección individual o múltiple de archivos de audio
+        on(dom.audioFileInput, 'change', (event) => {
+          const allSelected = Array.from(event.target.files || []);
+          if (allSelected.length === 0) {
+            dom.selectedAudioSummary.textContent = 'Puedes elegir uno o varios archivos a la vez (los duplicados se omiten automáticamente).';
+            dom.episodeTitleWrapper.classList.remove('hidden');
+            dom.saveEpisodeBtn.textContent = 'Guardar episodio';
+            return;
+          }
+
+          const validFiles = allSelected.filter(isValidAudioFile);
+          if (validFiles.length === 0) {
+            dom.audioFileInput.value = '';
+            dom.selectedAudioSummary.textContent = 'Ningún archivo de audio válido seleccionado.';
+            showNotification('Selecciona archivos de audio válidos (MP3, WAV, OGG, M4A).', 'error');
+            return;
+          }
+
+          if (validFiles.length === 1) {
+            const file = validFiles[0];
+            dom.episodeTitleWrapper.classList.remove('hidden');
+            dom.saveEpisodeBtn.textContent = 'Guardar episodio';
+            const isDup = Boolean(findLocalEpisodeBySignature(file.name, file.size));
+            dom.selectedAudioSummary.textContent = isDup
+              ? `${file.name} (${formatBytes(file.size)}) · Ya existe en tu biblioteca`
+              : `${file.name} (${formatBytes(file.size)})`;
+            if (!dom.episodeTitleInput.value.trim()) {
+              dom.episodeTitleInput.value = deriveTitleFromFileName(file.name);
+              updateUploadCoverPreview();
+            }
+          } else {
+            const totalSize = validFiles.reduce((acc, f) => acc + (f.size || 0), 0);
+            const duplicatesCount = validFiles.filter((f) => Boolean(findLocalEpisodeBySignature(f.name, f.size))).length;
+            const newCount = validFiles.length - duplicatesCount;
+
+            dom.episodeTitleWrapper.classList.add('hidden');
+            dom.episodeTitleInput.value = '';
+            dom.saveEpisodeBtn.textContent = newCount > 0 ? `Importar ${newCount} episodio(s)` : 'Importar lote';
+            dom.selectedAudioSummary.textContent = duplicatesCount > 0
+              ? `${validFiles.length} audios seleccionados (${formatBytes(totalSize)}) · ${newCount} nuevos, ${duplicatesCount} ya guardados se omitirán.`
+              : `${validFiles.length} audios seleccionados (${formatBytes(totalSize)}) · Se usará el nombre de cada archivo como título.`;
+          }
+        });
+
+        on(dom.episodeTitleInput, 'input', () => {
+          if (!state.pendingUploadCoverBlob && !state.defaultCoverBlob) {
+            renderCoverIntoContainer(dom.uploadCoverPreview, null, dom.episodeTitleInput.value.trim() || 'Nuevo episodio');
+          }
+        });
+
+        on(dom.coverFileInput, 'change', (event) => {
+          const file = event.target.files && event.target.files[0];
+          if (!file) {
+            state.pendingUploadCoverBlob = null;
+            state.pendingUploadCoverName = '';
+            updateUploadCoverPreview();
+            return;
+          }
+          if (!isValidCoverImage(file)) {
+            dom.coverFileInput.value = '';
+            state.pendingUploadCoverBlob = null;
+            state.pendingUploadCoverName = '';
+            updateUploadCoverPreview();
+            showNotification('La imagen de portada debe ser JPG, PNG o WEBP.', 'error');
+            return;
+          }
+          state.pendingUploadCoverBlob = file;
+          state.pendingUploadCoverName = file.name;
+          updateUploadCoverPreview();
+        });
+
+        on(dom.clearUploadCoverBtn, 'click', () => {
+          dom.coverFileInput.value = '';
+          state.pendingUploadCoverBlob = null;
+          state.pendingUploadCoverName = '';
+          updateUploadCoverPreview();
+        });
+
+        // Envío individual o en lote sin duplicados
+        on(dom.uploadForm, 'submit', async (event) => {
+          event.preventDefault();
+          hideNotification();
+
+          const allSelected = Array.from(dom.audioFileInput.files || []);
+          const validFiles = allSelected.filter(isValidAudioFile);
+
+          if (validFiles.length === 0) {
+            showNotification('Debes seleccionar al menos un archivo de audio antes de guardar.', 'error');
+            return;
+          }
+          if (!state.db) {
+            showNotification('El almacenamiento local no está disponible.', 'error');
+            return;
+          }
+
+          const filesToImport = [];
+          let skippedDuplicates = 0;
+
+          validFiles.forEach((file) => {
+            if (findLocalEpisodeBySignature(file.name, file.size)) {
+              skippedDuplicates += 1;
+            } else {
+              filesToImport.push(file);
+            }
+          });
+
+          if (filesToImport.length === 0) {
+            showNotification('Todos los audios seleccionados ya están en tu biblioteca.', 'info');
+            return;
+          }
+
+          const isSingleUpload = validFiles.length === 1;
+          let savedCount = 0;
+          let driveSyncedCount = 0;
+          let lastDriveError = '';
+
+          try {
+            dom.saveEpisodeBtn.disabled = true;
+
+            for (let i = 0; i < filesToImport.length; i += 1) {
+              const file = filesToImport[i];
+              const finalTitle = isSingleUpload
+                ? (dom.episodeTitleInput.value.trim() || deriveTitleFromFileName(file.name))
+                : deriveTitleFromFileName(file.name);
+
+              dom.saveEpisodeBtn.textContent = filesToImport.length > 1
+                ? `Guardando ${i + 1} de ${filesToImport.length}...`
+                : 'Guardando episodio...';
+
+              const detectedDuration = await probeAudioDuration(file);
+              const episodeId = `ep-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`;
+              const safeAudioMime = getSafeMimeType(file.name, file.type, 'audio/mpeg');
+
+              const episodeRecord = {
+                id: episodeId,
+                title: finalTitle,
+                fileName: file.name,
+                format: extractAudioFormat(file.name, safeAudioMime),
+                mimeType: safeAudioMime,
+                size: file.size,
+                duration: detectedDuration,
+                progress: 0,
+                completed: false,
+                audioBlob: file,
+                coverBlob: state.pendingUploadCoverBlob || null,
+                coverName: state.pendingUploadCoverName || '',
+                driveAudioFileId: null,
+                driveCoverFileId: null,
+                createdAt: Date.now() + i,
+              };
+
+              await putRecordInDB(state.db, episodeRecord);
+              state.episodes.unshift(episodeRecord);
+              savedCount += 1;
+
+              if (hasValidDriveToken()) {
+                try {
+                  dom.saveEpisodeBtn.textContent = filesToImport.length > 1
+                    ? `Subiendo a Drive ${i + 1}/${filesToImport.length}...`
+                    : 'Subiendo a Google Drive...';
+
+                  episodeRecord.driveAudioFileId = await uploadFileToDrive(
+                    `${episodeId}_${file.name}`,
+                    file,
+                    safeAudioMime,
+                    null,
+                    `subir audio "${finalTitle}"`
+                  );
+                  if (episodeRecord.coverBlob) {
+                    episodeRecord.driveCoverFileId = await uploadFileToDrive(
+                      `${episodeId}_cover_${episodeRecord.coverName || 'cover.jpg'}`,
+                      episodeRecord.coverBlob,
+                      getSafeMimeType(episodeRecord.coverName, episodeRecord.coverBlob.type, 'image/jpeg'),
+                      null,
+                      `subir portada de "${finalTitle}"`
+                    );
+                  }
+                  await putRecordInDB(state.db, episodeRecord);
+                  driveSyncedCount += 1;
+                } catch (driveErr) {
+                  lastDriveError = driveErr.message || 'Error al subir a Drive.';
+                }
+              }
+            }
+
+            if (driveSyncedCount > 0 && hasValidDriveToken()) {
+              try {
+                await uploadDriveCatalogState();
+              } catch (_catErr) {}
+            }
+
+            resetUploadForm();
+            closeUploadModal();
+            renderEpisodesLibrary();
+            await refreshStorageQuotaBadge();
+
+            const skippedText = skippedDuplicates > 0 ? ` (${skippedDuplicates} duplicado(s) omitido(s))` : '';
+            if (driveSyncedCount === savedCount && hasValidDriveToken()) {
+              showNotification(
+                savedCount === 1
+                  ? `Episodio guardado en tu teléfono y en Google Drive.${skippedText}`
+                  : `${savedCount} episodios guardados en tu teléfono y en Google Drive.${skippedText}`,
+                'success'
+              );
+            } else if (lastDriveError) {
+              showNotification(
+                `${savedCount} episodio(s) guardados en tu dispositivo, pero falló la subida a Drive: ${lastDriveError}`,
+                'error'
+              );
+            } else {
+              showNotification(
+                savedCount === 1
+                  ? `Episodio guardado en tu biblioteca.${skippedText}`
+                  : `${savedCount} episodios importados a tu biblioteca.${skippedText}`,
+                'success'
+              );
+            }
+          } catch (err) {
+            showNotification(err.message || 'No se pudo completar la importación.', 'error');
+          } finally {
+            dom.saveEpisodeBtn.disabled = false;
+            dom.saveEpisodeBtn.textContent = 'Guardar episodio';
+          }
+        });
+
+        // Controles del reproductor
+        on(dom.playPauseBtn, 'click', async () => {
+          if (!state.currentEpisodeId) return;
+          await handleEpisodePlayToggle(state.currentEpisodeId);
+        });
+
+        on(dom.skipBackBtn, 'click', () => {
+          if (!state.currentEpisodeId) return;
+          dom.audioEngine.currentTime = Math.max(0, (dom.audioEngine.currentTime || 0) - SKIP_SECONDS);
+          recordCurrentEpisodeProgress(true, false);
+          renderPlayerUI();
+        });
+
+        on(dom.skipForwardBtn, 'click', () => {
+          if (!state.currentEpisodeId) return;
+          const maxDuration = Number.isFinite(dom.audioEngine.duration) && dom.audioEngine.duration > 0
+            ? dom.audioEngine.duration
+            : Infinity;
+          dom.audioEngine.currentTime = Math.min(maxDuration, (dom.audioEngine.currentTime || 0) + SKIP_SECONDS);
+          recordCurrentEpisodeProgress(true, false);
+          renderPlayerUI();
+        });
+
+        on(dom.seekSlider, 'input', () => {
+          const targetTime = parseFloat(dom.seekSlider.value) || 0;
+          dom.currentTimeLabel.textContent = formatDuration(targetTime);
+        });
+
+        on(dom.seekSlider, 'change', () => {
+          if (!state.currentEpisodeId) return;
+          const targetTime = parseFloat(dom.seekSlider.value) || 0;
+          dom.audioEngine.currentTime = targetTime;
+          recordCurrentEpisodeProgress(true, true);
+          renderPlayerUI();
+        });
+
+        on(dom.volumeSlider, 'input', () => {
+          const vol = parseFloat(dom.volumeSlider.value);
+          dom.audioEngine.volume = Number.isFinite(vol) ? vol : 0.9;
+          if (dom.audioEngine.volume > 0 && dom.audioEngine.muted) {
+            dom.audioEngine.muted = false;
+          }
+          dom.muteBtn.textContent = dom.audioEngine.muted || dom.audioEngine.volume === 0 ? 'Activar' : 'Silenciar';
+          state.settings.volume = dom.audioEngine.volume;
+          state.settings.muted = dom.audioEngine.muted;
+          persistSettingsDebounced(true);
+        });
+
+        on(dom.muteBtn, 'click', () => {
+          dom.audioEngine.muted = !dom.audioEngine.muted;
+          dom.muteBtn.textContent = dom.audioEngine.muted ? 'Activar' : 'Silenciar';
+          state.settings.muted = dom.audioEngine.muted;
+          persistSettingsDebounced(true);
+        });
+
+        on(dom.speedSelect, 'change', () => {
+          const rate = parseFloat(dom.speedSelect.value) || 1;
+          dom.audioEngine.playbackRate = rate;
+          state.settings.playbackRate = rate;
+          persistSettingsDebounced(true);
+        });
+
+        on(dom.audioEngine, 'loadedmetadata', () => {
+          if (state.currentEpisodeId && Number.isFinite(dom.audioEngine.duration) && dom.audioEngine.duration > 0) {
+            const idx = state.episodes.findIndex((ep) => ep.id === state.currentEpisodeId);
+            if (idx !== -1 && Math.abs((state.episodes[idx].duration || 0) - dom.audioEngine.duration) > 0.5) {
+              state.episodes[idx].duration = dom.audioEngine.duration;
+              if (state.db) {
+                putRecordInDB(state.db, state.episodes[idx]).catch(() => {});
+              }
+              renderEpisodesLibrary();
+            }
+          }
+          renderPlayerUI();
+        });
+
+        on(dom.audioEngine, 'timeupdate', () => {
+          recordCurrentEpisodeProgress(false, false);
+          renderPlayerUI();
+        });
+
+        on(dom.audioEngine, 'play', () => {
+          state.isPlaying = true;
+          renderPlayerUI();
+          renderEpisodesLibrary();
+        });
+
+        on(dom.audioEngine, 'pause', () => {
+          state.isPlaying = false;
+          recordCurrentEpisodeProgress(true, true);
+          renderPlayerUI();
+          renderEpisodesLibrary();
+        });
+
+        on(dom.audioEngine, 'ended', () => {
+          state.isPlaying = false;
+          if (state.currentEpisodeId) {
+            const episode = state.episodes.find((ep) => ep.id === state.currentEpisodeId);
+            if (episode) {
+              episode.completed = true;
+              episode.progress = episode.duration || dom.audioEngine.duration || 0;
+              if (state.db) {
+                putRecordInDB(state.db, episode).catch(() => {});
+              }
+            }
+          }
+          dom.audioEngine.currentTime = 0;
+          state.settings.lastPosition = 0;
+          persistSettingsDebounced(true);
+          renderPlayerUI();
+          renderEpisodesLibrary();
+        });
+
+        on(dom.audioEngine, 'error', () => {
+          state.isPlaying = false;
+          renderPlayerUI();
+          renderEpisodesLibrary();
+          showNotification('El navegador encontró un problema al decodificar este archivo de audio.', 'error');
+        });
+
+        // Modal de portada (General e Individual)
+        on(dom.closeCoverModalBtn, 'click', closeCoverModal);
+        on(dom.cancelCoverModalBtn, 'click', closeCoverModal);
+        on(dom.coverModal, 'click', (event) => {
+          if (event.target === dom.coverModal) closeCoverModal();
+        });
+
+        on(dom.modalCoverFileInput, 'change', (event) => {
+          const file = event.target.files && event.target.files[0];
+          const isDefaultMode = state.modalCoverMode === 'default';
+          const episode = isDefaultMode
+            ? null
+            : state.episodes.find((ep) => ep.id === state.modalTargetEpisodeId);
+
+          if (!isDefaultMode && !episode) return;
+
+          if (!file) {
+            state.modalPendingCoverBlob = null;
+            state.modalPendingCoverName = '';
+            state.modalRemoveCoverRequested = false;
+            dom.saveModalCoverBtn.disabled = true;
+            renderCoverIntoContainer(
+              dom.modalCoverPreview,
+              isDefaultMode ? (state.defaultCoverBlob || null) : getEffectiveCoverBlob(episode),
+              isDefaultMode ? 'MP' : episode.title
+            );
+            return;
+          }
+
+          if (!isValidCoverImage(file)) {
+            dom.modalCoverFileInput.value = '';
+            showNotification('Selecciona una imagen en formato JPG, PNG o WEBP.', 'error');
+            return;
+          }
+
+          state.modalPendingCoverBlob = file;
+          state.modalPendingCoverName = file.name;
+          state.modalRemoveCoverRequested = false;
+          dom.saveModalCoverBtn.disabled = false;
+          dom.modalCoverStatus.textContent = `Nueva portada seleccionada: ${file.name}`;
+          renderCoverIntoContainer(dom.modalCoverPreview, file, isDefaultMode ? 'MP' : episode.title);
+        });
+
+        on(dom.removeExistingCoverBtn, 'click', () => {
+          const isDefaultMode = state.modalCoverMode === 'default';
+          const episode = isDefaultMode
+            ? null
+            : state.episodes.find((ep) => ep.id === state.modalTargetEpisodeId);
+
+          if (!isDefaultMode && !episode) return;
+
+          dom.modalCoverFileInput.value = '';
+          state.modalPendingCoverBlob = null;
+          state.modalPendingCoverName = '';
+          state.modalRemoveCoverRequested = true;
+          dom.saveModalCoverBtn.disabled = false;
+          dom.modalCoverStatus.textContent = isDefaultMode
+            ? 'Se quitará la portada general de tus episodios.'
+            : (state.defaultCoverBlob instanceof Blob
+                ? 'Se quitará la portada individual y volverá a usar tu Portada general.'
+                : 'Se quitará la portada y se usará el gráfico predeterminado.');
+
+          renderCoverIntoContainer(
+            dom.modalCoverPreview,
+            isDefaultMode ? null : (state.defaultCoverBlob || null),
+            isDefaultMode ? 'MP' : episode.title
+          );
+        });
+
+        on(dom.saveModalCoverBtn, 'click', applyModalCoverChanges);
+      }
+
+      async function initApp() {
+        // Vincular eventos primero para garantizar que ningún botón quede sin respuesta
+        bindEvents();
+        setupPWAManifestAndIcons();
+        loadLocalSettings();
+        applySavedSettingsToPlayer();
+        updateDefaultCoverBadgeUI();
+        updateUploadCoverPreview();
+        updateDriveUIStatus(hasValidDriveToken());
+        renderEpisodesLibrary();
+        renderPlayerUI();
+
+        try {
+          await requestPersistentStorageProtection();
+          state.db = await openDatabase();
+          const loaded = await getAllRecordsFromDB(state.db);
+          state.episodes = loaded.episodes;
+
+          if (loaded.defaultCoverRecord && loaded.defaultCoverRecord.coverBlob instanceof Blob) {
+            state.defaultCoverBlob = loaded.defaultCoverRecord.coverBlob;
+            state.defaultCoverName = loaded.defaultCoverRecord.coverName || 'portada-general.jpg';
+            state.defaultCoverDriveFileId = loaded.defaultCoverRecord.driveCoverFileId || null;
+          }
+
+          state.lastPlayerCoverKey = '';
+          state.lastMiniCoverKey = '';
+          updateDefaultCoverBadgeUI();
+          updateUploadCoverPreview();
+          renderEpisodesLibrary();
+          renderPlayerUI();
+          await refreshStorageQuotaBadge();
+
+          if (state.settings.lastEpisodeId) {
+            const lastEp = state.episodes.find((ep) => ep.id === state.settings.lastEpisodeId);
+            if (lastEp) {
+              const resumePos = Number.isFinite(lastEp.progress) && lastEp.progress > 0
+                ? lastEp.progress
+                : (state.settings.lastPosition || 0);
+              await loadAndPlayEpisode(lastEp.id, false, resumePos);
+            }
+          }
+
+          // Al abrir con sesión vigente de Drive, escanea automáticamente audios nuevos
+          if (hasValidDriveToken()) {
+            syncWithGoogleDrive(true);
+          }
+        } catch (err) {
+          dom.storageStatus.textContent = 'Almacenamiento no disponible';
+          showNotification(
+            err.message || 'No se pudo inicializar el almacenamiento local del navegador.',
+            'error'
+          );
+        }
+      }
+
+      initApp();
+    })();
+  </script>
+</body>
+</html>
